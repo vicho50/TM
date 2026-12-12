@@ -3,6 +3,9 @@ import type {
   GameAccount,
   GameId,
   LeetifyMatches,
+  LoginResult,
+  MfaStatus,
+  RecoverAccountPayload,
   MatchCandidate,
   PlaySession,
   PublicUser,
@@ -13,7 +16,7 @@ import type {
   TimeBlock,
   User,
 } from '@/domain/types';
-import { BAD_CREDENTIALS_TEXT, NO_MESSAGE_TEXT } from '@/shared/utils/copy';
+import { BAD_CREDENTIALS_TEXT, NO_MESSAGE_TEXT, RESTART_LOGIN_TEXT } from '@/shared/utils/copy';
 import type {
   ApiContract,
   CreateRiotChallengePayload,
@@ -40,22 +43,43 @@ const RIOT_REQUEST_TIMEOUT_MS = 65_000;
  * lo único que la interfaz guarda es el comprobante anti-CSRF que el servidor
  * entrega en la cabecera de la respuesta del inicio de sesión (RF-2, RF-3).
  */
+/** Guarda el comprobante de una sesión recién abierta. */
+function keepCsrf(headers: Pick<Headers, 'get'>): void {
+  const csrf = headers.get(CSRF_HEADER);
+  if (csrf === null || csrf === '') {
+    // Sin comprobante la cookie no serviría: se trata como error sin mensaje (plan 3.2).
+    throw new ApiError(NO_MESSAGE_TEXT, 200, undefined, false);
+  }
+  saveCsrf(csrf);
+}
+
 export const httpApi: ApiContract = {
   auth: {
-    async login(credentials: Credentials): Promise<User> {
-      const { body, headers } = await requestWithHeaders<User>('/auth/login', {
+    async login(credentials: Credentials): Promise<LoginResult> {
+      const { body, headers } = await requestWithHeaders<LoginResult>('/auth/login', {
         method: 'POST',
         body: credentials,
         protectedCall: false,
         unauthorizedMessage: BAD_CREDENTIALS_TEXT,
       });
-      const csrf = headers.get(CSRF_HEADER);
-      if (csrf === null || csrf === '') {
-        // Sin comprobante la cookie no serviría: se trata como error sin mensaje (plan 3.2).
-        throw new ApiError(NO_MESSAGE_TEXT, 200, undefined, false);
-      }
-      saveCsrf(csrf);
+      // Con segundo factor todavía no hay sesión ni comprobante (spec 022, RF-3).
+      if (!('mfaRequired' in body)) keepCsrf(headers);
       return body;
+    },
+
+    async verifyMfa(challenge: string, code: string): Promise<User> {
+      const { body, headers } = await requestWithHeaders<User>('/auth/mfa', {
+        method: 'POST',
+        body: { challenge, code },
+        protectedCall: false,
+        unauthorizedMessage: RESTART_LOGIN_TEXT,
+      });
+      keepCsrf(headers);
+      return body;
+    },
+
+    async recover(payload: RecoverAccountPayload): Promise<void> {
+      await request<unknown>('/auth/recover', { method: 'POST', body: payload, protectedCall: false });
     },
 
     register: (payload: RegisterPayload) =>
@@ -76,7 +100,66 @@ export const httpApi: ApiContract = {
     },
   },
 
+  email: {
+    status: () => request<{ available: boolean }>('/email', { protectedCall: false }),
+    async resendVerification(): Promise<void> {
+      await request<unknown>('/email/verification', { method: 'POST' });
+    },
+    async confirm(token: string): Promise<void> {
+      await request<unknown>('/email/verification/confirm', {
+        method: 'POST',
+        body: { token },
+        protectedCall: false,
+      });
+    },
+    change: (email: string, password: string, code: string) =>
+      request<{ message: string }>('/email/change', { method: 'POST', body: { email, password, code } }),
+    async confirmChange(token: string): Promise<void> {
+      await request<unknown>('/email/change/confirm', {
+        method: 'POST',
+        body: { token },
+        protectedCall: false,
+      });
+    },
+  },
+
+  mfa: {
+    status: () => request<MfaStatus>('/mfa'),
+    setup: (password: string) =>
+      request<{ secret: string; uri: string }>('/mfa/setup', { method: 'POST', body: { password } }),
+    enable: (code: string) =>
+      request<{ backupCodes: string[] }>('/mfa/enable', { method: 'POST', body: { code } }),
+    async disable(password: string, code: string): Promise<void> {
+      await request<unknown>('/mfa/disable', { method: 'POST', body: { password, code } });
+    },
+    regenerateCodes: (password: string, code: string) =>
+      request<{ backupCodes: string[] }>('/mfa/backup-codes', { method: 'POST', body: { password, code } }),
+  },
+
+  password: {
+    async forgot(email: string): Promise<void> {
+      await request<unknown>('/password/forgot', {
+        method: 'POST',
+        body: { email },
+        protectedCall: false,
+      });
+    },
+    async reset(token: string, password: string): Promise<void> {
+      await request<unknown>('/password/reset', {
+        method: 'POST',
+        body: { token, password },
+        protectedCall: false,
+      });
+    },
+    async change(currentPassword: string, newPassword: string, code: string): Promise<void> {
+      await request<unknown>('/password/change', { method: 'POST', body: { currentPassword, newPassword, code } });
+    },
+  },
+
   profile: {
+    changeUsername: (username: string) =>
+      request<User>('/users/me/username', { method: 'PUT', body: { username } }),
+
     updateProfile: (payload: UpdateProfilePayload) =>
       request<User>('/users/me', { method: 'PATCH', body: payload }),
 

@@ -19,6 +19,7 @@ import { isSessionCleared } from '@/services/api';
 import { REREAD_TEXT, SENDING_TEXT } from '@/shared/utils/copy';
 import { pluralize } from '@/shared/utils/format';
 import { RiotVerifyButton } from '@/features/riot/components/RiotVerifyButton';
+import { SecuritySection } from '@/features/security/components/SecuritySection';
 import { SteamVerifyButton } from '@/features/steam/components/SteamVerifyButton';
 import { AccountRow } from '../components/AccountRow';
 import { UnlinkAccountDialog } from '../components/UnlinkAccountDialog';
@@ -349,6 +350,8 @@ export default function SettingsPage() {
           </div>
         ) : null}
       </section>
+
+      <SecuritySection email={user.email} username={user.username} />
 
       <UnlinkAccountDialog
         open={unlinkOpen}

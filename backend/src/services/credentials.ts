@@ -89,6 +89,70 @@ function fail<T>(error: string): Validation<T> {
   return { ok: false, error };
 }
 
+// Spec 021 (RF-7): solo el correo, sin validar su formato (como el inicio de sesión). Devuelve el
+// correo ya normalizado.
+export function validateForgotPassword(body: unknown): Validation<string> {
+  const read = readText(body, "email", MESSAGES.emailType, true);
+  if (!read.ok) return fail(read.error);
+  if (read.value === undefined) return fail(MESSAGES.emailMissing);
+  return { ok: true, value: normalizeEmail(read.value) };
+}
+
+export interface RecoveryInput {
+  email: string;
+  code: string;
+  newEmail: string;
+  password: string;
+}
+
+/** Correo nuevo con las reglas del registro (spec 022, RF-8, RF-12), ya normalizado. */
+export function validateNewEmail(body: unknown, key = "email"): Validation<string> {
+  const read = readText(body, key, MESSAGES.emailType, true);
+  if (!read.ok) return fail(read.error);
+  if (read.value === undefined) return fail(MESSAGES.emailMissing);
+  const trimmed = read.value.trim();
+  if (trimmed.length > LIMITS.emailMax) return fail(MESSAGES.emailTooLong);
+  if (!EMAIL_PATTERN.test(trimmed)) return fail(MESSAGES.emailFormat);
+  return { ok: true, value: normalizeEmail(trimmed) };
+}
+
+// Spec 022 (RF-12): correo actual, código de respaldo, correo nuevo y contraseña nueva; primer error.
+export function validateRecovery(body: unknown): Validation<RecoveryInput> {
+  const email = validateForgotPassword(body);
+  if (!email.ok) return email;
+  const code = readField(body, "code");
+  if (typeof code !== "string" || code.trim() === "") return fail("falta el código de respaldo");
+  const newEmail = validateNewEmail(body, "newEmail");
+  if (!newEmail.ok) return newEmail;
+  const password = validatePassword(body);
+  if (!password.ok) return password;
+  return { ok: true, value: { email: email.value, code, newEmail: newEmail.value, password: password.value } };
+}
+
+// Reglas de una contraseña nueva (spec 002, RF-4), usadas al registrarse y al restablecerla
+// (spec 021, RF-9) o cambiarla. `key` es el campo del cuerpo.
+export function validatePassword(body: unknown, key = "password"): Validation<string> {
+  const read = readText(body, key, MESSAGES.passwordType, false);
+  if (!read.ok) return fail(read.error);
+  if (read.value === undefined) return fail(MESSAGES.passwordMissing);
+  if (read.value.length < LIMITS.passwordMin) return fail(MESSAGES.passwordTooShort);
+  if (passwordByteLength(read.value) > LIMITS.passwordMaxBytes) return fail(MESSAGES.passwordTooLong);
+  return { ok: true, value: read.value };
+}
+
+// Reglas del nombre de usuario (spec 002, RF-5), usadas al registrarse y al cambiarlo (spec 027, RF-4).
+export function validateUsername(body: unknown): Validation<string> {
+  const read = readText(body, "username", MESSAGES.usernameType, true);
+  if (!read.ok) return fail(read.error);
+  if (read.value === undefined) return fail(MESSAGES.usernameMissing);
+  const username = read.value.trim();
+  if (username.length < LIMITS.usernameMin || username.length > LIMITS.usernameMax) {
+    return fail(MESSAGES.usernameLength);
+  }
+  if (!USERNAME_PATTERN.test(username)) return fail(MESSAGES.usernameChars);
+  return { ok: true, value: username };
+}
+
 // Orden de RF-5: correo, nombre de usuario, contraseña, nombre visible; primer error.
 export function validateRegistration(body: unknown): Validation<RegistrationInput> {
   const emailRead = readText(body, "email", MESSAGES.emailType, true);
@@ -99,21 +163,13 @@ export function validateRegistration(body: unknown): Validation<RegistrationInpu
   if (!EMAIL_PATTERN.test(trimmedEmail)) return fail(MESSAGES.emailFormat);
   const email = normalizeEmail(trimmedEmail);
 
-  const usernameRead = readText(body, "username", MESSAGES.usernameType, true);
-  if (!usernameRead.ok) return fail(usernameRead.error);
-  if (usernameRead.value === undefined) return fail(MESSAGES.usernameMissing);
-  const username = usernameRead.value.trim();
-  if (username.length < LIMITS.usernameMin || username.length > LIMITS.usernameMax) {
-    return fail(MESSAGES.usernameLength);
-  }
-  if (!USERNAME_PATTERN.test(username)) return fail(MESSAGES.usernameChars);
+  const usernameCheck = validateUsername(body);
+  if (!usernameCheck.ok) return usernameCheck;
+  const username = usernameCheck.value;
 
-  const passwordRead = readText(body, "password", MESSAGES.passwordType, false);
-  if (!passwordRead.ok) return fail(passwordRead.error);
-  if (passwordRead.value === undefined) return fail(MESSAGES.passwordMissing);
-  const password = passwordRead.value;
-  if (password.length < LIMITS.passwordMin) return fail(MESSAGES.passwordTooShort);
-  if (passwordByteLength(password) > LIMITS.passwordMaxBytes) return fail(MESSAGES.passwordTooLong);
+  const passwordCheck = validatePassword(body);
+  if (!passwordCheck.ok) return passwordCheck;
+  const password = passwordCheck.value;
 
   const displayNameRead = readText(body, "displayName", MESSAGES.displayNameType, true);
   if (!displayNameRead.ok) return fail(displayNameRead.error);

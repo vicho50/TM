@@ -690,8 +690,19 @@ function findSession(rawId: string): { session: PlaySession } | { denied: Reply 
 /* Implementación del contrato                                                 */
 /* -------------------------------------------------------------------------- */
 
+const EMAIL_UNAVAILABLE = 'el envío de correos no está disponible';
+const MFA_UNAVAILABLE = 'el segundo factor no está disponible en el modo simulado';
+
 export const mockApi: ApiContract = {
   auth: {
+    // Spec 022: el backend simulado no tiene segundo factor ni recuperación de cuenta.
+    async verifyMfa() {
+      const { body } = await serve<User>(() => fail(503, MFA_UNAVAILABLE), false);
+      return body;
+    },
+    async recover() {
+      await serve<unknown>(() => fail(503, MFA_UNAVAILABLE), false);
+    },
     async login({ email, password }: Credentials): Promise<User> {
       const { body, headers } = await serve<User>((): Reply => {
         // Spec 002, RF-18 y RF-19: campos ausentes -> 400 sin consultar usuarios.
@@ -742,6 +753,7 @@ export const mockApi: ApiContract = {
           bio: '',
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Santiago',
           createdAt: new Date().toISOString(),
+          emailVerified: false,
         };
 
         database.users.push(user);
@@ -775,7 +787,88 @@ export const mockApi: ApiContract = {
     },
   },
 
+  // Spec 021, RF-13: el modo simulado no envía correos, así que no ofrece nada de esto.
+  email: {
+    async status() {
+      const { body } = await serve<{ available: boolean }>(() => reply(200, { available: false }), false);
+      return body;
+    },
+    async resendVerification() {
+      await serve<unknown>(() => fail(503, EMAIL_UNAVAILABLE), false);
+    },
+    async confirm() {
+      await serve<unknown>(() => fail(503, EMAIL_UNAVAILABLE), false);
+    },
+    async change() {
+      const { body } = await serve<{ message: string }>(() => fail(503, EMAIL_UNAVAILABLE), false);
+      return body;
+    },
+    async confirmChange() {
+      await serve<unknown>(() => fail(503, EMAIL_UNAVAILABLE), false);
+    },
+  },
+
+  // Spec 022: el backend simulado no tiene segundo factor.
+  mfa: {
+    async status() {
+      const off = { enabled: false, backupCodesLeft: 0, emailVerified: false };
+      const { body } = await serve<typeof off>(() => reply(200, off), false);
+      return body;
+    },
+    async setup() {
+      const { body } = await serve<{ secret: string; uri: string }>(() => fail(503, MFA_UNAVAILABLE), false);
+      return body;
+    },
+    async enable() {
+      const { body } = await serve<{ backupCodes: string[] }>(() => fail(503, MFA_UNAVAILABLE), false);
+      return body;
+    },
+    async disable() {
+      await serve<unknown>(() => fail(503, MFA_UNAVAILABLE), false);
+    },
+    async regenerateCodes() {
+      const { body } = await serve<{ backupCodes: string[] }>(() => fail(503, MFA_UNAVAILABLE), false);
+      return body;
+    },
+  },
+
+  password: {
+    change: (currentPassword: string, newPassword: string) =>
+      protectedOperation<void>((user) => {
+        if (database.passwords[user.id] !== currentPassword) return fail(400, 'la contraseña actual no es correcta');
+        if (newPassword.length < 8) return fail(400, 'la contraseña debe tener al menos 8 caracteres');
+        if (newPassword === currentPassword) {
+          return fail(400, 'la contraseña nueva debe ser distinta de la actual');
+        }
+        database.passwords[user.id] = newPassword;
+        persist();
+        return reply(200);
+      }),
+    async forgot() {
+      await serve<unknown>(() => fail(503, EMAIL_UNAVAILABLE), false);
+    },
+    async reset() {
+      await serve<unknown>(() => fail(503, EMAIL_UNAVAILABLE), false);
+    },
+  },
+
   profile: {
+    // Spec 027: mismas reglas que el servidor, sin el límite de 30 días (no guarda fechas).
+    changeUsername: (username: string) =>
+      protectedOperation<User>((user) => {
+        const next = username.trim();
+        if (!/^[A-Za-z0-9._-]{3,24}$/.test(next)) {
+          return fail(400, 'el nombre de usuario solo admite de 3 a 24 letras, dígitos, punto, guion y guion bajo');
+        }
+        const taken = database.users.some(
+          (other) => other.id !== user.id && other.username.toLowerCase() === next.toLowerCase(),
+        );
+        if (taken) return fail(400, MESSAGES.usernameTaken);
+        user.username = next;
+        persist();
+        return reply(200, user);
+      }),
+
     updateProfile: (payload: UpdateProfilePayload) =>
       protectedOperation<User>((user) => {
         // Spec 003, RF-7 y RF-8: si algún campo no vale, 400 y no se guarda nada.

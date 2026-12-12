@@ -21,6 +21,12 @@
   font-size: var(--t-base);
 }
 
+.access__forgot {
+  margin-top: calc(-1 * var(--s2));
+  font-size: var(--t-small);
+  text-align: right;
+}
+
 .access__foot {
   font-size: var(--t-small);
   color: var(--ink-3);

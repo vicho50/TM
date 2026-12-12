@@ -32,16 +32,19 @@ import { Router } from "express";
 import mongoose from "mongoose";
 import { User, toOwnUserJson, toPublicUserJson } from "../models/user.ts";
 import type { OwnUserJson, PublicUserJson, UserDocument } from "../models/user.ts";
-import { MESSAGES, validateRegistration } from "../services/credentials.ts";
+import { MESSAGES, usernameKey, validateRegistration, validateUsername } from "../services/credentials.ts";
 import { hashPassword } from "../services/passwords.ts";
 import { validateAvailability } from "../services/availability.ts";
 import { validateProfileUpdate } from "../services/profile.ts";
-import { SESSION_COOKIE, sessionCookieOptions } from "../services/sessionToken.ts";
+import { SESSION_COOKIE, SESSION_MESSAGES, sessionCookieOptions } from "../services/sessionToken.ts";
 import { USER_TARGET_MESSAGES, resolveUserTarget } from "../services/userTarget.ts";
 import { ACCOUNT_ERRORS } from "../domain/accountRules.ts";
 import { recentMatches, soloWinRate, trend, winRate } from "../domain/accountState.ts";
 import type { AccountMatch } from "../domain/accountState.ts";
 import { isGameId } from "../domain/games.ts";
+import { sendVerification } from "../services/emailDelivery.ts";
+import { deleteTokens } from "../services/emailTokens.ts";
+import type { MailIntegration } from "./email.ts";
 import { LEETIFY_MATCH_ERRORS } from "../domain/leetify.ts";
 import { blockOrigins } from "../domain/sources.ts";
 import type { LeetifyClient } from "../services/leetifyClient.ts";
@@ -53,6 +56,7 @@ import { PlaySession } from "../models/playSession.ts";
 import { RiotChallenge } from "../models/riotChallenge.ts";
 import { SteamAttempt } from "../models/steamAttempt.ts";
 import { removeUserFromSessions } from "../services/sessionWrites.ts";
+import { clock } from "../utils/clock.ts";
 import type { NodeEnv } from "../utils/config.ts";
 import { createUserRoutesGuard, createWithUser } from "../utils/middleware.ts";
 
@@ -64,6 +68,8 @@ export interface UsersRouterOptions {
   leetify?: LeetifyClient | undefined;
   /** Plazo de la lectura de partidas; por defecto 8 s (spec 015, RNF-4). */
   leetifyTimeoutMs?: number | undefined;
+  /** Spec 021: envío de correo. Sin él, el registro no envía nada (RF-13). */
+  mail?: MailIntegration | undefined;
 }
 
 type DuplicateMessage = typeof MESSAGES.emailTaken | typeof MESSAGES.usernameTaken;
@@ -74,6 +80,10 @@ export async function duplicateMessage(email: string, key: string): Promise<Dupl
   if (await User.exists({ usernameKey: key })) return MESSAGES.usernameTaken;
   return null;
 }
+
+/** Spec 027 (RF-10). */
+const USERNAME_CHANGE_INTERVAL_MS = 30 * 24 * 60 * 60 * 1000;
+const USERNAME_TOO_SOON = "solo puedes cambiar tu nombre de usuario una vez cada 30 días";
 
 function isDuplicateKeyError(error: unknown): boolean {
   return error instanceof mongoose.mongo.MongoServerError && error.code === 11000;
@@ -129,6 +139,7 @@ export function createUsersRouter({
   now,
   leetify,
   leetifyTimeoutMs = SOURCE_TIMEOUT_MS,
+  mail,
 }: UsersRouterOptions): Router {
   const router = Router();
   const cookieOptions = sessionCookieOptions(nodeEnv);
@@ -165,6 +176,9 @@ export function createUsersRouter({
       throw error; // → errorHandler (500 genérico)
     }
 
+    // Spec 021, RF-1: el correo de verificación. Nunca cambia la respuesta del registro.
+    if (mail !== undefined) await sendVerification(mail, { id: user._id.toString(), email: user.email });
+
     response.status(201).json(toOwnUserJson(user)); // sin Set-Cookie ni X-CSRF-Token (RF-20)
   });
 
@@ -196,6 +210,50 @@ export function createUsersRouter({
   });
 
   // RF-18: (2) `me`, (3) formato → 400, (4) ajeno → 403 sin consultar la base, (5) cuerpo → 400.
+  // Spec 027 (RF-4 a RF-6, RF-10): cambio del nombre de usuario propio.
+  router.put("/me/username", withUser, async (request, response) => {
+    const validation = validateUsername(request.body);
+    if (!validation.ok) {
+      response.status(400).json({ error: validation.error });
+      return;
+    }
+    const username = validation.value;
+    const user = await User.findById(request.userId);
+    if (user === null) {
+      response.status(401).json({ error: SESSION_MESSAGES.invalidToken });
+      return;
+    }
+    if (username === user.username) {
+      response.status(200).json(toOwnUserJson(user));
+      return;
+    }
+    const key = usernameKey(username);
+    const instant = clock.now();
+    // Cambiar solo las mayúsculas propias no cuenta como cambio de nombre (RF-10).
+    const sameName = key === user.usernameKey;
+    const limit = new Date(instant.getTime() - USERNAME_CHANGE_INTERVAL_MS);
+    let updated;
+    try {
+      updated = await User.findOneAndUpdate(
+        {
+          _id: user._id,
+          ...(sameName ? {} : { $or: [{ usernameChangedAt: null }, { usernameChangedAt: { $lte: limit } }] }),
+        },
+        { $set: { username, usernameKey: key, ...(sameName ? {} : { usernameChangedAt: instant }) } },
+        { returnDocument: "after" },
+      );
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error;
+      response.status(400).json({ error: MESSAGES.usernameTaken }); // RF-5
+      return;
+    }
+    if (updated === null) {
+      response.status(429).json({ error: USERNAME_TOO_SOON });
+      return;
+    }
+    response.status(200).json(toOwnUserJson(updated));
+  });
+
   router.patch("/:id", async (request, response) => {
     const sessionUserId = request.userId ?? "";
     const target = resolveUserTarget(request.params.id, sessionUserId);
@@ -274,6 +332,9 @@ export function createUsersRouter({
     // Va tras C5 y fuera del `finally`, igual que C4 y C5. Si lanzara, los desafíos residuales
     // son inservibles (`withUser` responde 401) y el índice TTL en `deleteAt` los borra (RF-28).
     await RiotChallenge.deleteMany({ user: sessionUserId });
+    // Spec 021: C7 borra los enlaces de correo pendientes. Si lanzara, son inservibles (consumirlos
+    // exige que el usuario exista) y el índice TTL los borra.
+    await deleteTokens(sessionUserId);
     // La cookie solo se borra si terminaron C1, C2, C3, C4, C5 y C6: tras un 500 en C1 o C2 la
     // sesión sigue sirviendo para repetir la eliminación mientras el usuario exista.
     response.clearCookie(SESSION_COOKIE, cookieOptions); // mismos atributos que la emisión

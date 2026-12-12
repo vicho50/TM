@@ -78,6 +78,8 @@ El detalle de usuarios, propósito y principios de producto está en [`PRODUCT.m
 | Área | Qué permite |
 | --- | --- |
 | **Cuenta** | Registro, inicio y cierre de sesión con credenciales propias; edición de la ficha (nombre visible, color, biografía, zona horaria); eliminación de la cuenta con borrado en cascada. |
+| **Correo y contraseña** | Verificación del correo y recuperación de la contraseña con enlaces de un solo uso (requiere envío de correo). |
+| **Segundo factor** | Código de una aplicación de autenticación con códigos de respaldo, cambio de correo y recuperación de la cuenta. |
 | **Cuentas de juego** | Vincular un Riot ID (LoL), un Ubisoft ID (R6) o un SteamID64 (CS2) con su región. Cada usuario vincula solo los juegos que juega. Resincronizar y desvincular. |
 | **Verificación** | CS2 iniciando sesión en Steam (OpenID) y LoL cambiando temporalmente el ícono de invocador. Las cuentas verificadas muestran datos reales atribuidos a su fuente. |
 | **Disponibilidad** | Grilla semanal de bloques de una hora que se pinta arrastrando el mouse. |
@@ -285,9 +287,11 @@ Plantilla completa y sin secretos en [`backend/.env.example`](backend/.env.examp
 | `TEST_MONGODB_DBNAME` | Solo en `test` | Base de prueba; no puede coincidir con la de desarrollo |
 | `JWT_SECRET` | Sí | Secreto de firma de la sesión. En producción no se admite el valor de desarrollo: genera uno con `openssl rand -hex 32` |
 | `STEAM_API_KEY` | No | Clave de la API web de Steam (habilita «Verificar con Steam») |
-| `PUBLIC_URL` | Si hay `STEAM_API_KEY` | Dirección con que el navegador abre la instancia, sin barra final; `https` en producción |
+| `PUBLIC_URL` | Si hay `STEAM_API_KEY` o `SMTP_URL` | Dirección con que el navegador abre la instancia, sin barra final; `https` en producción |
 | `RIOT_API_KEY` | No | Clave de desarrollo de Riot Games (habilita «Verificar con Riot Games»; caduca cada 24 h) |
 | `LEETIFY_API_KEY` | No | Clave de Leetify; sin ella se consulta igual, con límites más bajos |
+| `SMTP_URL` | No | Servidor de envío (`smtp://` o `smtps://`, con usuario y contraseña). Sin él, en desarrollo los correos se escriben en el registro del servidor y en producción no se ofrecen la verificación ni la recuperación |
+| `MAIL_FROM` | Si hay `SMTP_URL` | Remitente de los correos |
 
 Todas las colecciones llevan el prefijo `tmu_` en todos los entornos, para convivir con otros
 grupos en la base compartida del servidor del curso.
@@ -382,10 +386,21 @@ sesión. Hay ejemplos ejecutables de cada operación en [`backend/requests/*.res
 | `POST` | `/users` | Registro (pública; no abre sesión) |
 | `POST` | `/auth/login` | Inicia sesión (pública) |
 | `POST` | `/auth/logout` | Cierra sesión (pública) |
+| `GET` | `/email` | Si la instancia puede enviar correos (pública) |
+| `POST` | `/email/verification` | Reenvía el enlace de verificación (espera 60 s entre envíos) |
+| `POST` | `/email/verification/confirm` | Confirma el correo con el token del enlace (pública) |
+| `POST` | `/password/forgot` · `/password/reset` | Pide el enlace de recuperación y fija la contraseña nueva (públicas) |
+| `POST` | `/auth/mfa` | Segundo paso del inicio de sesión (pública, con el desafío del primero) |
+| `POST` | `/auth/recover` | Recupera la cuenta con un código de respaldo (pública) |
 | `GET` | `/auth/me` | Usuario de la sesión actual |
+| `GET` | `/mfa` | Estado del segundo factor |
+| `POST` | `/mfa/setup` · `/mfa/enable` · `/mfa/disable` · `/mfa/backup-codes` | Preparar, activar, desactivar y regenerar códigos |
+| `POST` | `/email/change` · `/email/change/confirm` | Pide el cambio de correo y lo confirma |
 | `GET` | `/users` | Lista de usuarios |
 | `GET` | `/users/:id` | Ficha pública (`me` para la propia) |
 | `PATCH` | `/users/me` | Actualiza la ficha propia |
+| `PUT` | `/users/me/username` | Cambia el nombre de usuario (una vez cada 30 días) |
+| `POST` | `/password/change` | Cambia la contraseña con la sesión abierta |
 | `DELETE` | `/users/me` | Elimina la cuenta y, en cascada, sus cuentas de juego, sesiones e intentos de verificación |
 | `GET` · `PUT` | `/users/:id/availability` | Lee y reemplaza (solo la propia) los bloques horarios (`{ "blocks": string[] }`) |
 | `GET` | `/users/:id/games/:gameId` | Cuenta, rango, partidas recientes y tasa de victorias en un juego |
@@ -434,6 +449,7 @@ internos:
 | `tmu_users` | `User` | Correo, nombre de usuario, hash bcrypt, nombre visible, color, biografía, zona horaria y bloques de disponibilidad |
 | `tmu_gameaccounts` | `GameAccount` | Dueño, juego, identificador y región; rango vigente e historial normalizado (0–100); partidas recientes; origen (simulado o verificado), datos de verificación y perfil de la fuente |
 | `tmu_playsessions` | `PlaySession` | Juego, organizador, título, notas, día (0–6), hora de inicio (0–23), duración (1–4 h), cupos (2–6), participantes y estado (`open`/`full`); con concurrencia optimista |
+| `tmu_emailtokens` | `EmailToken` | Enlace de correo vigente: uno por usuario y propósito, hash del token, índice TTL |
 | `tmu_steamattempts` | `SteamAttempt` | Intento de verificación con Steam: uno por usuario, hash del token, vence a los 10 min (índice TTL) |
 | `tmu_riotchallenges` | `RiotChallenge` | Desafío de verificación con Riot Games: ícono pedido, plazo de 10 min, retención de 24 h (índice TTL) |
 

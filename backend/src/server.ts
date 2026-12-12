@@ -5,6 +5,7 @@ import type { RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import mongoose from "mongoose";
 import { canonicalHandle } from "./domain/rankSimulator.ts";
+import { EmailToken } from "./models/emailToken.ts";
 import { GameAccount } from "./models/gameAccount.ts";
 import { RiotChallenge } from "./models/riotChallenge.ts";
 import { SteamAttempt } from "./models/steamAttempt.ts";
@@ -59,6 +60,7 @@ export async function prepareDatabase(): Promise<void> {
   await GameAccount.init();
   await SteamAttempt.init(); // spec 013: índice único por usuario e índice TTL (RNF-7)
   await RiotChallenge.init(); // spec 014: índices de consulta e índice TTL en deleteAt (RF-28, P14-1)
+  await EmailToken.init(); // spec 021: un enlace por usuario y propósito, e índice TTL
   await migrateAccounts();
 }
 

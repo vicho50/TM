@@ -22,6 +22,8 @@ export interface SessionClaims {
   id: string;
   username: string;
   csrf: string;
+  /** Spec 021 (RF-11): versión de las sesiones; solo se firma cuando es mayor que 0 (plan 021, D-2). */
+  sessionVersion?: number;
 }
 
 export interface SessionCookieOptions {
@@ -31,7 +33,9 @@ export interface SessionCookieOptions {
   path: "/";
 }
 
-export type SessionCheck = { ok: true; userId: string } | { ok: false; error: SessionMessage };
+export type SessionCheck =
+  | { ok: true; userId: string; sessionVersion?: number }
+  | { ok: false; error: SessionMessage };
 
 export interface CheckSessionInput {
   cookie: unknown;
@@ -46,13 +50,46 @@ export function createCsrfToken(): string {
   return randomUUID();
 }
 
-// Solo id, username y csrf (RNF-3); jsonwebtoken calcula exp = iat + 3600 desde el iat dado.
+// Solo id, username, csrf y, tras un cambio de contraseña, `sv` (RNF-3; spec 021, RF-11).
+// jsonwebtoken calcula exp = iat + 3600 desde el iat dado.
 export function signSessionToken(claims: SessionClaims, secret: string, nowSeconds: number): string {
-  const { id, username, csrf } = claims;
-  return jwt.sign({ id, username, csrf, iat: nowSeconds }, secret, {
+  const { id, username, csrf, sessionVersion = 0 } = claims;
+  const version = sessionVersion > 0 ? { sv: sessionVersion } : {};
+  return jwt.sign({ id, username, csrf, ...version, iat: nowSeconds }, secret, {
     algorithm: JWT_ALGORITHM,
     expiresIn: SESSION_TTL_SECONDS,
   });
+}
+
+/** Spec 022 (RF-3): plazo del segundo paso del inicio de sesión. */
+export const MFA_CHALLENGE_TTL_SECONDS = 300;
+const MFA_PURPOSE = "mfa";
+
+// Prueba de que la contraseña fue correcta. No lleva comprobante anti-CSRF, así que `checkSession`
+// la rechaza como sesión.
+export function signMfaChallenge(id: string, sessionVersion: number, secret: string, nowSeconds: number): string {
+  return jwt.sign({ id, purpose: MFA_PURPOSE, sv: sessionVersion, iat: nowSeconds }, secret, {
+    algorithm: JWT_ALGORITHM,
+    expiresIn: MFA_CHALLENGE_TTL_SECONDS,
+  });
+}
+
+export function checkMfaChallenge(
+  challenge: unknown,
+  secret: string,
+  nowSeconds: number,
+): { userId: string; sessionVersion: number } | null {
+  if (typeof challenge !== "string") return null;
+  try {
+    const payload = jwt.verify(challenge, secret, { algorithms: [JWT_ALGORITHM], clockTimestamp: nowSeconds });
+    if (typeof payload !== "object" || payload["purpose"] !== MFA_PURPOSE) return null;
+    const id: unknown = payload["id"];
+    const sv: unknown = payload["sv"];
+    if (typeof id !== "string" || !OBJECT_ID_PATTERN.test(id) || typeof sv !== "number") return null;
+    return { userId: id, sessionVersion: sv };
+  } catch {
+    return null;
+  }
 }
 
 // Comparación en tiempo constante tras igualar longitudes (D10).
@@ -93,7 +130,11 @@ export function checkSession({ cookie, csrfHeader, secret, nowSeconds }: CheckSe
   if (csrfHeader === undefined || csrfHeader === "") return fail(SESSION_MESSAGES.invalidToken);
   if (!safeEqual(csrfHeader, csrf)) return fail(SESSION_MESSAGES.invalidToken);
 
-  return { ok: true, userId: id };
+  const sv: unknown = payload["sv"];
+  if (sv === undefined) return { ok: true, userId: id };
+  if (typeof sv !== "number" || !Number.isInteger(sv) || sv < 1) return fail(SESSION_MESSAGES.invalidToken);
+
+  return { ok: true, userId: id, sessionVersion: sv };
 }
 
 // Única fuente de atributos para emitir y para borrar la cookie (D8). Sin maxAge, expires
