@@ -89,6 +89,26 @@ function fail<T>(error: string): Validation<T> {
   return { ok: false, error };
 }
 
+// Spec 021 (RF-7): solo el correo, sin validar su formato (como el inicio de sesión). Devuelve el
+// correo ya normalizado.
+export function validateForgotPassword(body: unknown): Validation<string> {
+  const read = readText(body, "email", MESSAGES.emailType, true);
+  if (!read.ok) return fail(read.error);
+  if (read.value === undefined) return fail(MESSAGES.emailMissing);
+  return { ok: true, value: normalizeEmail(read.value) };
+}
+
+// Reglas de una contraseña nueva (spec 002, RF-4), usadas al registrarse y al restablecerla
+// (spec 021, RF-9) o cambiarla. `key` es el campo del cuerpo.
+export function validatePassword(body: unknown, key = "password"): Validation<string> {
+  const read = readText(body, key, MESSAGES.passwordType, false);
+  if (!read.ok) return fail(read.error);
+  if (read.value === undefined) return fail(MESSAGES.passwordMissing);
+  if (read.value.length < LIMITS.passwordMin) return fail(MESSAGES.passwordTooShort);
+  if (passwordByteLength(read.value) > LIMITS.passwordMaxBytes) return fail(MESSAGES.passwordTooLong);
+  return { ok: true, value: read.value };
+}
+
 // Orden de RF-5: correo, nombre de usuario, contraseña, nombre visible; primer error.
 export function validateRegistration(body: unknown): Validation<RegistrationInput> {
   const emailRead = readText(body, "email", MESSAGES.emailType, true);
@@ -108,12 +128,9 @@ export function validateRegistration(body: unknown): Validation<RegistrationInpu
   }
   if (!USERNAME_PATTERN.test(username)) return fail(MESSAGES.usernameChars);
 
-  const passwordRead = readText(body, "password", MESSAGES.passwordType, false);
-  if (!passwordRead.ok) return fail(passwordRead.error);
-  if (passwordRead.value === undefined) return fail(MESSAGES.passwordMissing);
-  const password = passwordRead.value;
-  if (password.length < LIMITS.passwordMin) return fail(MESSAGES.passwordTooShort);
-  if (passwordByteLength(password) > LIMITS.passwordMaxBytes) return fail(MESSAGES.passwordTooLong);
+  const passwordCheck = validatePassword(body);
+  if (!passwordCheck.ok) return passwordCheck;
+  const password = passwordCheck.value;
 
   const displayNameRead = readText(body, "displayName", MESSAGES.displayNameType, true);
   if (!displayNameRead.ok) return fail(displayNameRead.error);

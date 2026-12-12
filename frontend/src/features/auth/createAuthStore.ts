@@ -28,6 +28,8 @@ export interface AuthState {
   login(credentials: Credentials, redirectTo: string): Promise<void>;
   register(payload: RegisterPayload): Promise<void>;
   logout(): Promise<void>;
+  /** Cierra la sesión de este navegador y lleva a login con un aviso (spec 021, RF-11). */
+  endSession(notice: LoginNotice): Promise<void>;
   setUser(user: User): void;
   attachRouter(access: RouterAccess): void;
 }
@@ -167,6 +169,22 @@ export function createAuthStore(deps: AuthDeps, options: AuthDevtools): AuthStor
         }
       };
 
+      /** Cierra la sesión y lleva a login, con aviso si se indica. */
+      const leave = async (notice?: LoginNotice): Promise<void> => {
+        try {
+          await deps.api.logout();
+        } catch {
+          // Sin el comprobante toda operación protegida respondería 401: se limpia de todos modos.
+        }
+        // Primero se borra el comprobante propio y después se avisa a las otras pestañas (RF-5).
+        clearClientSession({ deleteCsrf: true });
+        deps.announce('logout');
+        router.navigate(ROUTES.login, {
+          replace: true,
+          ...(notice === undefined ? {} : { state: { notice } }),
+        });
+      };
+
       return {
         session: { status: 'checking' },
 
@@ -209,17 +227,9 @@ export function createAuthStore(deps: AuthDeps, options: AuthDevtools): AuthStor
           enter(user, ROUTES.home);
         },
 
-        logout: async () => {
-          try {
-            await deps.api.logout();
-          } catch {
-            // Sin el comprobante toda operación protegida respondería 401: se limpia de todos modos.
-          }
-          // Primero se borra el comprobante propio y después se avisa a las otras pestañas (RF-5).
-          clearClientSession({ deleteCsrf: true });
-          deps.announce('logout');
-          router.navigate(ROUTES.login, { replace: true });
-        },
+        logout: () => leave(),
+
+        endSession: (notice) => leave(notice),
 
         setUser: (user) => {
           if (isAuthenticated()) setSession({ status: 'authenticated', user }, 'auth/setUser');

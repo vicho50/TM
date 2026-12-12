@@ -9,7 +9,10 @@ import express from "express";
 import type { Express } from "express";
 import { createAccountsRouter } from "./controllers/accounts.ts";
 import { createAuthRouter } from "./controllers/auth.ts";
+import { createEmailRouter } from "./controllers/email.ts";
+import type { MailIntegration } from "./controllers/email.ts";
 import { createMatchesRouter } from "./controllers/matches.ts";
+import { createPasswordRouter } from "./controllers/password.ts";
 import { createRiotRouter } from "./controllers/riot.ts";
 import type { RiotIntegration } from "./controllers/riot.ts";
 import { createSessionsRouter } from "./controllers/sessions.ts";
@@ -59,6 +62,11 @@ export interface AppOptions {
    * nada cambia: las rutas desconocidas responden 404 JSON. La calcula `index.ts`.
    */
   uiDir?: string;
+  /**
+   * Spec 021: envío de correo (no se llama `mail` para no chocar con `Config.mail`). Sin él no se
+   * envían correos y `/api/email` y `/api/password` informan que no están disponibles (RF-13).
+   */
+  mailIntegration?: MailIntegration;
 }
 
 // Reloj real en segundos Unix (el de las credenciales).
@@ -77,6 +85,7 @@ export function createApp(options: AppOptions): Express {
     operationTimeoutMs,
     leetifyClient,
     uiDir,
+    mailIntegration,
   } = options;
   const riotLimiter = riotIntegration?.limiter ?? createRiotLimiter();
   const riotUserLock = createRiotUserLock();
@@ -102,7 +111,9 @@ export function createApp(options: AppOptions): Express {
 
   // Registro público (002-RF-26); el resto de rutas de usuario, protegidas (003-RF-1).
   // Spec 019: las partidas de CS2 verificada con Steam se leen en vivo de Leetify (RF-1).
-  app.use("/api/users", createUsersRouter({ jwtSecret, nodeEnv, now, leetify: leetifyClient }));
+  app.use("/api/users", createUsersRouter({ jwtSecret, nodeEnv, now, leetify: leetifyClient, mail: mailIntegration }));
+  app.use("/api/email", createEmailRouter({ jwtSecret, now, mail: mailIntegration })); // spec 021
+  app.use("/api/password", createPasswordRouter({ mail: mailIntegration })); // spec 021: pública
   app.use("/api/auth", createAuthRouter({ jwtSecret, nodeEnv, now })); // login y logout públicos; me protegida (RF-26)
   // Spec 004: todas con sesión (RF-1). Spec 012: fuentes reales para resincronizar (RF-15).
   // Spec 014: resincronización dedicada con Riot (RF-51, RF-53, P14-3) y anulación de desafíos (RF-29).

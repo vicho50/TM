@@ -97,6 +97,22 @@ export interface ApiContract {
     me(): Promise<User | null>;
     logout(): Promise<void>;
   };
+  /** Verificación del correo (spec 021): `/api/email`. */
+  email: {
+    /** `GET /api/email`: ¿la instancia puede enviar correos? (RF-13). */
+    status(): Promise<{ available: boolean }>;
+    /** `POST /api/email/verification`: reenvía el enlace al usuario de la sesión (RF-5). */
+    resendVerification(): Promise<void>;
+    /** `POST /api/email/verification/confirm`: usa el enlace; no exige sesión (RF-2). */
+    confirm(token: string): Promise<void>;
+  };
+  /** Recuperación de contraseña (spec 021): `/api/password`, sin sesión. */
+  password: {
+    /** `POST /api/password/forgot` (RF-7). */
+    forgot(email: string): Promise<void>;
+    /** `POST /api/password/reset` (RF-9). */
+    reset(token: string, password: string): Promise<void>;
+  };
   profile: {
     updateProfile(payload: UpdateProfilePayload): Promise<User>;
     getAccounts(): Promise<GameAccount[]>;

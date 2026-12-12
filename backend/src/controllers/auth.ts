@@ -51,7 +51,9 @@ export function createAuthRouter({ jwtSecret, nodeEnv, now }: AuthRouterOptions)
 
     // RF-8, RF-25: credencial y comprobante nuevos en cada inicio; reemplazan los anteriores.
     const csrf = createCsrfToken();
-    const token = signSessionToken({ id: user.id, username: user.username, csrf }, jwtSecret, now());
+    // Spec 021, RF-11: la versión sale del mismo documento que el hash comprobado.
+    const claims = { id: user.id, username: user.username, csrf, sessionVersion: user.sessionVersion ?? 0 };
+    const token = signSessionToken(claims, jwtSecret, now());
     response.cookie(SESSION_COOKIE, token, cookieOptions);
     response.setHeader(CSRF_HEADER, csrf);
     response.status(200).json(toOwnUserJson(user)); // sin hash, credencial ni comprobante (RNF-4)

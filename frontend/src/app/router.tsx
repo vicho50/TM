@@ -25,6 +25,9 @@ const RiotVerifyPage = lazy(() => import('@/features/riot/pages/RiotVerifyPage')
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const HomePage = lazy(() => import('@/features/home/pages/HomePage'));
+const VerifyEmailPage = lazy(() => import('@/features/recovery/pages/VerifyEmailPage'));
+const ForgotPasswordPage = lazy(() => import('@/features/recovery/pages/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('@/features/recovery/pages/ResetPasswordPage'));
 
 /**
  * Reglas de sesión de las rutas (RF-25, RF-28, RF-33): las públicas (entrada, login
@@ -58,6 +61,13 @@ export function AppRouter() {
             {/* Verificación de cuenta de LoL con Riot Games (spec 014, O-2, RF-2, RF-45, RF-46). */}
             <Route path={ROUTES.riotVerify} element={<RiotVerifyPage />} />
           </Route>
+        </Route>
+
+        {/* Spec 021: enlaces de los correos y recuperación, con o sin sesión. */}
+        <Route element={<AuthLayout />}>
+          <Route path={ROUTES.verifyEmail} element={<VerifyEmailPage />} />
+          <Route path={ROUTES.forgotPassword} element={<ForgotPasswordPage />} />
+          <Route path={ROUTES.resetPassword} element={<ResetPasswordPage />} />
         </Route>
 
         {/*

@@ -109,7 +109,10 @@ export function createWithUser({ jwtSecret, now, onRejected }: SessionGuardOptio
       return;
     }
     // (5) El identificador ya tiene formato de ObjectId (paso 4, D16): no hay CastError.
-    if ((await User.exists({ _id: check.userId })) === null) {
+    // Spec 021, RF-11: además, la versión de las sesiones debe ser la vigente. Las cuentas y
+    // credenciales anteriores no la tienen y cuentan como 0.
+    const sessionVersion = check.sessionVersion ?? { $in: [0, null] };
+    if ((await User.exists({ _id: check.userId, sessionVersion })) === null) {
       await runOnRejected(onRejected, request);
       response.status(401).json({ error: SESSION_MESSAGES.invalidToken });
       return;

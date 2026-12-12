@@ -1,6 +1,6 @@
 # Plan 021 — Verificación de correo y recuperación de contraseña
 
-Estado: borrador, pendiente de aprobación
+Estado: aprobado (2026-12-12, con la autorización general del usuario)
 
 Spec: `specs/021-verificacion-correo-y-contrasena/spec.md` (aprobada el 2026-12-12). Este plan no contiene código: solo
 firmas, decisiones y pruebas. El reloj llega siempre como parámetro.
