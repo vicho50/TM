@@ -1,0 +1,35 @@
+/* Spec 026: amigos. Solo variables de tokens.css. */
+.friend-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.friend-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+.friend-row__name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 10rem;
+  overflow-wrap: anywhere;
+}
+
+.friend-row__name a {
+  color: var(--accent-text);
+}
+
+.friend-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}

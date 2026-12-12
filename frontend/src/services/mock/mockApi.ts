@@ -30,6 +30,8 @@ import type {
   TimeBlock,
   User,
   WeekDay,
+  FriendLists,
+  StatsVisibility,
 } from '@/domain/types';
 import {
   BAD_CREDENTIALS_TEXT,
@@ -83,7 +85,16 @@ interface MockSession {
 type StoredDatabase = MockDatabase & {
   session: MockSession | null;
   readings: Record<string, number>;
+  /** Spec 026: una relación por par de usuarios, pendiente o aceptada. */
+  friendships: MockFriendship[];
 };
+
+interface MockFriendship {
+  id: string;
+  requesterId: string;
+  recipientId: string;
+  accepted: boolean;
+}
 
 function isSession(value: unknown): value is MockSession {
   if (typeof value !== 'object' || value === null) return false;
@@ -101,12 +112,13 @@ function isReadings(value: unknown): value is Record<string, number> {
 }
 
 function normalizeDatabase(
-  raw: MockDatabase & { session?: unknown; readings?: unknown },
+  raw: MockDatabase & { session?: unknown; readings?: unknown; friendships?: MockFriendship[] },
 ): StoredDatabase {
   return {
     ...raw,
     session: isSession(raw.session) ? raw.session : null,
     readings: isReadings(raw.readings) ? raw.readings : {},
+    friendships: Array.isArray(raw.friendships) ? raw.friendships : [],
   };
 }
 
@@ -410,6 +422,57 @@ function gameSummaryOf(account: GameAccount): GameProfileSummary {
         ? 0
         : account.currentRank.normalized - first.normalized,
   };
+}
+
+/* Amistad y visibilidad (spec 026), con las reglas y los textos del servidor. */
+
+const findRelation = (a: string, b: string) =>
+  database.friendships.find(
+    (relation) =>
+      (relation.requesterId === a && relation.recipientId === b) ||
+      (relation.requesterId === b && relation.recipientId === a),
+  );
+
+/** La cuenta tal como puede verla `viewerId` (RF-10). */
+function presentAccount(account: GameAccount, viewerId: string): GameAccount {
+  if (
+    account.statsVisibility !== 'friends' ||
+    account.userId === viewerId ||
+    findRelation(viewerId, account.userId)?.accepted === true
+  ) {
+    return account;
+  }
+  const restricted: GameAccount = { ...account, rankHistory: [], statsRestricted: true };
+  if (account.profile !== undefined) {
+    const profile = { ...account.profile };
+    delete profile.hoursTotal;
+    delete profile.hoursRecent;
+    restricted.profile = profile;
+  }
+  return restricted;
+}
+
+function friendLists(userId: string): FriendLists {
+  const lists: FriendLists = { friends: [], incoming: [], outgoing: [] };
+  for (const relation of database.friendships) {
+    const sent = relation.requesterId === userId;
+    if (!sent && relation.recipientId !== userId) continue;
+    const other = database.users.find((user) => user.id === (sent ? relation.recipientId : relation.requesterId));
+    if (other === undefined) continue;
+    const ref = { id: other.id, username: other.username, displayName: other.displayName, avatarColor: other.avatarColor };
+    if (relation.accepted) lists.friends.push(ref);
+    else (sent ? lists.outgoing : lists.incoming).push({ id: relation.id, user: ref });
+  }
+  return lists;
+}
+
+/** Quita la relación que cumpla la condición; sin ninguna, 404 con `message`. */
+function removeRelation(userId: string, matches: (relation: MockFriendship) => boolean, message: string): Reply {
+  const index = database.friendships.findIndex(matches);
+  if (index === -1) return fail(404, message);
+  database.friendships.splice(index, 1);
+  persist();
+  return reply(200, friendLists(userId));
 }
 
 const isKnownGame = (value: unknown): value is GameId =>
@@ -930,6 +993,17 @@ export const mockApi: ApiContract = {
         return reply(201, account);
       }),
 
+    setVisibility: (accountId: string, visibility: StatsVisibility) =>
+      protectedOperation<GameAccount>((user) => {
+        const account = database.accounts.find((candidate) => candidate.id === accountId);
+        if (account === undefined) return fail(404, MESSAGES.accountNotFound);
+        if (account.userId !== user.id) return fail(403, MESSAGES.forbidden);
+        if (visibility === 'friends') account.statsVisibility = 'friends';
+        else delete account.statsVisibility;
+        persist();
+        return reply(200, account);
+      }),
+
     unlinkAccount: (accountId: string) =>
       protectedOperation<void>((user) => {
         // Spec 004, RF-9 y RF-11: existencia (404) y luego propiedad (403).
@@ -1016,6 +1090,57 @@ export const mockApi: ApiContract = {
       }),
   },
 
+  friends: {
+    list: () => protectedOperation<FriendLists>((user) => reply(200, friendLists(user.id))),
+    send: (userId: string) =>
+      protectedOperation<FriendLists>((user) => {
+        if (userId === user.id) return fail(400, 'no puedes enviarte una solicitud a ti mismo');
+        if (!database.users.some((candidate) => candidate.id === userId)) return fail(404, MESSAGES.userNotFound);
+        const relation = findRelation(user.id, userId);
+        if (relation === undefined) {
+          database.friendships.push({
+            id: `friendship-${Date.now()}-${database.friendships.length}`,
+            requesterId: user.id,
+            recipientId: userId,
+            accepted: false,
+          });
+        } else if (relation.accepted) return fail(409, 'ya son amigos');
+        else if (relation.requesterId === user.id) return fail(409, 'ya enviaste una solicitud');
+        else relation.accepted = true; // RF-5
+        persist();
+        return reply(relation === undefined ? 201 : 200, friendLists(user.id));
+      }),
+    accept: (requestId: string) =>
+      protectedOperation<FriendLists>((user) => {
+        const relation = database.friendships.find(
+          (candidate) => candidate.id === requestId && candidate.recipientId === user.id && !candidate.accepted,
+        );
+        if (relation === undefined) return fail(404, 'la solicitud ya no existe');
+        relation.accepted = true;
+        persist();
+        return reply(200, friendLists(user.id));
+      }),
+    removeRequest: (requestId: string) =>
+      protectedOperation<FriendLists>((user) =>
+        removeRelation(
+          user.id,
+          (relation) =>
+            relation.id === requestId &&
+            !relation.accepted &&
+            (relation.requesterId === user.id || relation.recipientId === user.id),
+          'la solicitud ya no existe',
+        ),
+      ),
+    remove: (userId: string) =>
+      protectedOperation<FriendLists>((user) =>
+        removeRelation(
+          user.id,
+          (relation) => relation.accepted && relation === findRelation(user.id, userId),
+          'no son amigos',
+        ),
+      ),
+  },
+
   // Spec 008 (RF-11, plan 4.5): lecturas de otro jugador con los códigos, textos y orden del
   // servidor. `resolveMockUserTarget` hace de `resolveUserTarget` con la forma `user-<dígitos>`.
   users: {
@@ -1036,7 +1161,9 @@ export const mockApi: ApiContract = {
         if (!target.ok) return fail(400, MESSAGES.invalidId);
         return reply(
           200,
-          database.accounts.filter((account) => account.userId === target.id),
+          database.accounts
+            .filter((account) => account.userId === target.id)
+            .map((account) => presentAccount(account, user.id)),
         );
       }),
 
@@ -1053,6 +1180,10 @@ export const mockApi: ApiContract = {
           (candidate) => candidate.userId === target.id && candidate.gameId === gameId,
         );
         if (!account) return fail(404, MESSAGES.noAccountForGame);
+        const presented = presentAccount(account, user.id);
+        if (presented.statsRestricted) {
+          return reply(200, { account: presented, recentMatches: [], trend: 0, statsRestricted: true });
+        }
         return reply(200, gameSummaryOf(account));
       }),
 
@@ -1097,7 +1228,7 @@ export const mockApi: ApiContract = {
             return [
               {
                 user: toPublicUser(owner),
-                account,
+                account: presentAccount(account, user.id),
                 blocks: database.availability[owner.id] ?? [],
               },
             ];

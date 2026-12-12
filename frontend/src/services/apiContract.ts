@@ -18,6 +18,8 @@ import type {
   TimeBlock,
   User,
   WeekDay,
+  FriendLists,
+  StatsVisibility,
 } from '@/domain/types';
 
 export interface LinkAccountPayload {
@@ -61,6 +63,8 @@ export interface UpdateProfilePayload {
 /** Resumen que alimenta la vista de perfil para un juego concreto. */
 export interface GameProfileSummary {
   account: GameAccount;
+  /** Spec 026 (RF-10): las estadísticas son solo para amigos y quien consulta no lo es. */
+  statsRestricted?: true;
   /**
    * Las 8 primeras partidas guardadas; en una cuenta de LoL con datos de Riot, todas las guardadas (hasta 20), cada
    * una con su `mode` (spec 020, RF-12; plan, §5).
@@ -137,7 +141,18 @@ export interface ApiContract {
     /** `POST /api/password/change`: con sesión; `code` solo con segundo factor (spec 027). */
     change(currentPassword: string, newPassword: string, code: string): Promise<void>;
   };
+  /** Amistades (spec 026): `/api/friends`; cada operación devuelve las listas al día. */
+  friends: {
+    list(): Promise<FriendLists>;
+    send(userId: string): Promise<FriendLists>;
+    accept(requestId: string): Promise<FriendLists>;
+    /** Rechaza la recibida o cancela la enviada (RF-3). */
+    removeRequest(requestId: string): Promise<FriendLists>;
+    remove(userId: string): Promise<FriendLists>;
+  };
   profile: {
+    /** `PUT /api/accounts/:id/visibility` (spec 026, RF-8). */
+    setVisibility(accountId: string, visibility: StatsVisibility): Promise<GameAccount>;
     updateProfile(payload: UpdateProfilePayload): Promise<User>;
     /** `PUT /api/users/me/username` (spec 027, RF-4). */
     changeUsername(username: string): Promise<User>;

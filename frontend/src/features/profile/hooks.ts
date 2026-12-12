@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/app/providers/queryKeys';
 import { api, type LinkAccountPayload, type UpdateProfilePayload } from '@/services/api';
-import type { GameId, SyncAccountResult, TimeBlock } from '@/domain/types';
+import type { GameId, StatsVisibility, SyncAccountResult, TimeBlock } from '@/domain/types';
 import { useAuth } from '@/features/auth/useAuth';
 import { useSessionUserId } from '@/features/auth/useSessionUserId';
 
@@ -114,3 +114,19 @@ export function useUpdateProfile() {
     onSuccess: (user) => setUser(user),
   });
 }
+
+/** Quién ve las estadísticas de una cuenta (spec 026, RF-8). */
+export function useSetVisibility() {
+  const queryClient = useQueryClient();
+  const userId = useSessionUserId();
+
+  return useMutation({
+    mutationFn: ({ accountId, visibility }: { accountId: string; visibility: StatsVisibility }) =>
+      api.profile.setVisibility(accountId, visibility),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.accounts(userId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.gameSummaries(userId) });
+    },
+  });
+}
+

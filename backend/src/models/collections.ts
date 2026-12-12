@@ -11,4 +11,5 @@ export const COLLECTIONS = {
   steamAttempts: `${COLLECTION_PREFIX}steamattempts`,
   riotChallenges: `${COLLECTION_PREFIX}riotchallenges`,
   emailTokens: `${COLLECTION_PREFIX}emailtokens`,
+  friendships: `${COLLECTION_PREFIX}friendships`,
 } as const;

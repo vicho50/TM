@@ -1,4 +1,4 @@
-import { CalendarRange, Crosshair, FileUser, SlidersHorizontal } from 'lucide-react';
+import { CalendarRange, Crosshair, FileUser, SlidersHorizontal, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { GameId } from '@/domain/types';
 
@@ -12,6 +12,7 @@ export const ROUTES = {
   settings: '/configuracion',
   matches: '/coincidencias',
   schedule: '/agenda',
+  friends: '/amigos',
   sessionDetail: '/agenda/:sessionId',
   player: '/jugadores/:userId',
   /**
@@ -61,6 +62,7 @@ const PROTECTED_PATHS: readonly string[] = [
   ROUTES.settings,
   ROUTES.matches,
   ROUTES.schedule,
+  ROUTES.friends,
   ROUTES.riotVerify,
 ];
 
@@ -92,5 +94,6 @@ export const NAV_ITEMS: { to: RoutePath; label: string; folio: string; icon: Luc
   { to: ROUTES.profile, label: 'Mi ficha', folio: '01', icon: FileUser },
   { to: ROUTES.matches, label: 'Coincidencias', folio: '02', icon: Crosshair },
   { to: ROUTES.schedule, label: 'Agenda', folio: '03', icon: CalendarRange },
-  { to: ROUTES.settings, label: 'Configuración', folio: '04', icon: SlidersHorizontal },
+  { to: ROUTES.friends, label: 'Amigos', folio: '04', icon: Users },
+  { to: ROUTES.settings, label: 'Configuración', folio: '05', icon: SlidersHorizontal },
 ];

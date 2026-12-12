@@ -15,6 +15,10 @@ export const queryKeys = {
   emailStatus: ['email', 'status'] as const,
   /** Segundo factor del usuario de la sesión (spec 022). */
   mfaStatus: (userId: QueryUserId) => ['u', userId, 'security', 'mfa'] as const,
+  /** Amigos y solicitudes (spec 026). */
+  friends: (userId: QueryUserId) => ['u', userId, 'friends'] as const,
+  /** Prefijo de todas las fichas de otros jugadores. */
+  allPlayers: (userId: QueryUserId) => ['u', userId, 'player'] as const,
   accounts: (userId: QueryUserId) => ['u', userId, 'profile', 'accounts'] as const,
   /** ¿Tiene la instancia Steam configurado? (spec 013, RF-22). */
   steamStatus: (userId: QueryUserId) => ['u', userId, 'steam', 'status'] as const,

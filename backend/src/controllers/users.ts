@@ -59,6 +59,8 @@ import { removeUserFromSessions } from "../services/sessionWrites.ts";
 import { clock } from "../utils/clock.ts";
 import type { NodeEnv } from "../utils/config.ts";
 import { createUserRoutesGuard, createWithUser } from "../utils/middleware.ts";
+import { restrictAccount } from "../domain/friendship.ts";
+import { deleteFriendships, seesStats } from "../services/friendships.ts";
 
 export interface UsersRouterOptions {
   jwtSecret: string;
@@ -335,6 +337,9 @@ export function createUsersRouter({
     // Spec 021: C7 borra los enlaces de correo pendientes. Si lanzara, son inservibles (consumirlos
     // exige que el usuario exista) y el índice TTL los borra.
     await deleteTokens(sessionUserId);
+    // Spec 026: C8 borra sus amistades y solicitudes. Si lanzara, las residuales quedan ocultas,
+    // porque las listas omiten a los usuarios que ya no existen.
+    await deleteFriendships(sessionUserId);
     // La cookie solo se borra si terminaron C1, C2, C3, C4, C5 y C6: tras un 500 en C1 o C2 la
     // sesión sigue sirviendo para repetir la eliminación mientras el usuario exista.
     response.clearCookie(SESSION_COOKIE, cookieOptions); // mismos atributos que la emisión
@@ -412,6 +417,14 @@ export function createUsersRouter({
       response.status(404).json({ error: ACCOUNT_ERRORS.noAccountForGame });
       return;
     }
+    // Spec 026 (RF-10, RNF-1): sin permiso, ni partidas, ni tasa, ni historial, ni horas.
+    const accountJson = toGameAccountJson(account);
+    if (!(await seesStats(accountJson, sessionUserId))) {
+      response
+        .status(200)
+        .json({ account: restrictAccount(accountJson), recentMatches: [], trend: 0, statsRestricted: true });
+      return;
+    }
     response.status(200).json(gameSummaryJson(account));
   });
 
@@ -442,6 +455,11 @@ export function createUsersRouter({
     const steamId = account.verification?.externalId;
     if (blockOrigins(account.verification).matches !== "leetify" || steamId === undefined) {
       response.status(404).json({ error: LEETIFY_MATCH_ERRORS.notFromLeetify });
+      return;
+    }
+    // Spec 026 (RF-12): a quien no puede verlas no se le piden a la fuente externa.
+    if (!(await seesStats(toGameAccountJson(account), sessionUserId))) {
+      response.status(200).json({ available: false, matches: [], restricted: true });
       return;
     }
     const reading = await readMatchesWithTimeout(leetify, steamId, leetifyTimeoutMs);

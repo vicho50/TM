@@ -15,6 +15,8 @@ import type {
   SyncAccountResult,
   TimeBlock,
   User,
+  FriendLists,
+  StatsVisibility,
 } from '@/domain/types';
 import { BAD_CREDENTIALS_TEXT, NO_MESSAGE_TEXT, RESTART_LOGIN_TEXT } from '@/shared/utils/copy';
 import type {
@@ -156,7 +158,24 @@ export const httpApi: ApiContract = {
     },
   },
 
+  friends: {
+    list: () => request<FriendLists>('/friends'),
+    send: (userId: string) => request<FriendLists>('/friends/requests', { method: 'POST', body: { userId } }),
+    accept: (requestId: string) =>
+      request<FriendLists>(`/friends/requests/${encodeURIComponent(requestId)}/accept`, { method: 'POST' }),
+    removeRequest: (requestId: string) =>
+      request<FriendLists>(`/friends/requests/${encodeURIComponent(requestId)}`, { method: 'DELETE' }),
+    remove: (userId: string) =>
+      request<FriendLists>(`/friends/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
+  },
+
   profile: {
+    setVisibility: (accountId: string, visibility: StatsVisibility) =>
+      request<GameAccount>(`/accounts/${encodeURIComponent(accountId)}/visibility`, {
+        method: 'PUT',
+        body: { visibility },
+      }),
+
     changeUsername: (username: string) =>
       request<User>('/users/me/username', { method: 'PUT', body: { username } }),
 

@@ -401,6 +401,12 @@ sesión. Hay ejemplos ejecutables de cada operación en [`backend/requests/*.res
 | `PATCH` | `/users/me` | Actualiza la ficha propia |
 | `PUT` | `/users/me/username` | Cambia el nombre de usuario (una vez cada 30 días) |
 | `POST` | `/password/change` | Cambia la contraseña con la sesión abierta |
+| `GET` | `/friends` | Amigos y solicitudes propias |
+| `POST` | `/friends/requests` | Envía una solicitud de amistad |
+| `POST` | `/friends/requests/:id/accept` | Acepta una solicitud |
+| `DELETE` | `/friends/requests/:id` | Rechaza o cancela una solicitud |
+| `DELETE` | `/friends/:userId` | Elimina a un amigo |
+| `PUT` | `/accounts/:id/visibility` | Elige quién ve las estadísticas de la cuenta |
 | `DELETE` | `/users/me` | Elimina la cuenta y, en cascada, sus cuentas de juego, sesiones e intentos de verificación |
 | `GET` · `PUT` | `/users/:id/availability` | Lee y reemplaza (solo la propia) los bloques horarios (`{ "blocks": string[] }`) |
 | `GET` | `/users/:id/games/:gameId` | Cuenta, rango, partidas recientes y tasa de victorias en un juego |

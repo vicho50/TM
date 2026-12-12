@@ -241,6 +241,8 @@ export function parseRiotMatch(raw: unknown, puuid: string): ParsedRiotMatch {
   if (rawQueueId !== undefined && (typeof rawQueueId !== "number" || !Number.isInteger(rawQueueId))) {
     return { kind: "invalid" };
   }
+  // Spec 026, RF-13: las personalizadas no se guardan; Riot solo permite mostrarlas con RSO.
+  if (rawQueueId === 0 || ownProp(info, "gameType") === "CUSTOM_GAME") return { kind: "remake" };
   const mode = modeOfQueue(rawQueueId);
 
   const rawEndResult = ownProp(info, "endOfGameResult");

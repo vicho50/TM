@@ -10,6 +10,7 @@ import type { Express } from "express";
 import { createAccountsRouter } from "./controllers/accounts.ts";
 import { createAuthRouter } from "./controllers/auth.ts";
 import { createEmailRouter } from "./controllers/email.ts";
+import { createFriendsRouter } from "./controllers/friends.ts";
 import type { MailIntegration } from "./controllers/email.ts";
 import { createMatchesRouter } from "./controllers/matches.ts";
 import { createMfaRouter } from "./controllers/mfa.ts";
@@ -153,6 +154,7 @@ export function createApp(options: AppOptions): Express {
     }),
   );
   app.use("/api/matches", createMatchesRouter({ jwtSecret, now })); // spec 005: con sesión (RF-1)
+  app.use("/api/friends", createFriendsRouter({ jwtSecret, now })); // spec 026
   app.use("/api/sessions", createSessionsRouter({ jwtSecret, now })); // spec 006: con sesión (RF-1)
 
   // Spec 010 (plan §2): la interfaz va DESPUÉS de la API, así ningún archivo tapa una ruta de
