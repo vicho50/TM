@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app.ts";
 import { startServer } from "./server.ts";
+import { createCachedLeetifyClient } from "./services/leetifyCache.ts";
 import { createLeetifyClient } from "./services/leetifyClient.ts";
 import { createMailer } from "./services/mailer.ts";
 import { createRiotClient } from "./services/riotClient.ts";
@@ -43,7 +44,8 @@ try {
   const app = createApp({
     jwtSecret,
     nodeEnv,
-    leetifyClient: createLeetifyClient({ apiKey: leetify.apiKey }),
+    // Spec 023: las partidas se guardan 15 minutos en memoria para consultar menos a Leetify.
+    leetifyClient: createCachedLeetifyClient(createLeetifyClient({ apiKey: leetify.apiKey })),
     ...(uiDir === undefined ? {} : { uiDir }),
     ...(steam === null
       ? {}

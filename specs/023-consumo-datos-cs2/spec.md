@@ -1,5 +1,5 @@
 # Spec 023 — Nueva forma de consumir los datos de CS2
-Estado: borrador (incompleto: falta definir el cambio)
+Estado: aprobada (2026-12-12, con la autorización general del usuario). La opción elegida queda **por confirmar**
 
 Historial: borrador del 2026-12-03, a partir de la tarjeta «Juegos: Modificar la forma de consumir los datos de CS2» del
 tablero TM. La tarjeta no tiene descripción. Este borrador recoge lo que existe y lo que no debe romperse; el cambio en sí
@@ -15,7 +15,7 @@ Así se obtienen hoy los datos de una cuenta de CS2 verificada con Steam:
 | Rango Premier | Leetify (spec 015) | Al verificar y al resincronizar | Solo el valor vigente, sin historial (D27) |
 | Partidas | Leetify (spec 019) | Cada vez que se ve la ficha | No (D1) |
 
-Objetivo: [NECESITA ACLARACIÓN] qué problema de esta forma de consumo se quiere resolver.
+Objetivo (opción A): consultar menos a Leetify. Hoy cada visita a una ficha le pide las partidas otra vez.
 
 ## Usuarios
 
@@ -24,13 +24,19 @@ Objetivo: [NECESITA ACLARACIÓN] qué problema de esta forma de consumo se quier
 
 ## Historias de usuario
 
-- HU-1. [NECESITA ACLARACIÓN] Depende del objetivo.
+- HU-1. Como usuario que consulta fichas, quiero que las partidas carguen sin esperar a Leetify cada vez.
 
 ## Requisitos funcionales
 
 ### El cambio
 
-- [NECESITA ACLARACIÓN] Sin requisitos hasta elegir una de las opciones de «Dudas abiertas».
+- RF-7: CUANDO se piden las partidas de una cuenta leídas con éxito hace menos de 15 minutos, EL SISTEMA responde con esa
+  lectura sin consultar a Leetify.
+- RF-8: EL SISTEMA conserva esas lecturas solo en memoria y como máximo 15 minutos; no las escribe en disco ni en la
+  base de datos.
+- RF-9: SI la lectura falla, ENTONCES EL SISTEMA no la guarda.
+- RF-10: CUANDO el dueño verifica o resincroniza la cuenta, EL SISTEMA consulta a Leetify y descarta la lectura guardada.
+- RF-11: EL SISTEMA conserva como máximo 500 lecturas; al llenarse, descarta la más antigua.
 
 ### Lo que debe seguir cumpliéndose
 
@@ -52,7 +58,8 @@ Objetivo: [NECESITA ACLARACIÓN] qué problema de esta forma de consumo se quier
 ## Casos límite
 
 - Leetify sin perfil para el jugador: sigue siendo «sin rango Premier», no «cuenta inexistente» (spec 015, D10).
-- Los demás casos dependen del cambio elegido.
+- El servidor se reinicia: la caché queda vacía.
+- Cuenta «solo amigos» (spec 026): el permiso se comprueba antes de leer la caché.
 
 ## Fuera de alcance
 
@@ -65,13 +72,11 @@ Objetivo: [NECESITA ACLARACIÓN] qué problema de esta forma de consumo se quier
 - [ ] RF-1 a RF-6 siguen cubiertos por pruebas en verde.
 - [ ] Las cuentas de LoL, R6 y las simuladas se ven como antes.
 
-## Dudas abiertas
+## Dudas resueltas (2026-12-12, opción recomendada; por confirmar)
 
-- [NECESITA ACLARACIÓN] ¿Qué se quiere cambiar? Opciones posibles, sin ninguna elegida:
-  - A. **Menos consultas**: hoy cada visita a una ficha consulta a Leetify. Guardar las respuestas, aunque sea poco
-    tiempo, choca en principio con las pautas de Leetify (RF-3) y habría que revisarlas.
-  - B. **Datos más frescos**: actualizar el rango sin que el dueño tenga que resincronizar.
-  - C. **Otra fuente**: reemplazar o complementar Leetify. Exige nombrarla en la spec (constitución, principio 5).
-  - D. **Más datos**: mostrar estadísticas que hoy no se usan.
-- [NECESITA ACLARACIÓN] ¿El cambio altera algo que ve el usuario? Si no, la rama `refactor/` es correcta; si sí, conviene
-  `feature/`.
+- Se elige la opción A (menos consultas). Las pautas de Leetify (<https://leetify.com/blog/leetify-api-developer-guidelines/>)
+  dicen: «You may temporarily cache API responses up to 8 hours to reduce repeated requests and stay within rate
+  limits», y prohíben conservar historiales. La caché de 15 minutos en memoria cumple ambas cosas y no contradice
+  spec 019 D1, que prohíbe guardar partidas.
+- B, C y D quedan descartadas en esta spec.
+- Lo único que puede notar el usuario es que una partida recién jugada tarde hasta 15 minutos en aparecer.
