@@ -57,6 +57,12 @@ import { MESSAGES } from "../utils/errors.ts";
 import { createWithUser } from "../utils/middleware.ts";
 import type { RiotIntegration } from "./riot.ts";
 import type { SteamIntegration } from "./steam.ts";
+import { isStatsVisibility } from "../domain/friendship.ts";
+import { presentAccounts } from "../services/friendships.ts";
+import { readField } from "../services/credentials.ts";
+import { toGameAccountJson } from "../models/gameAccount.ts";
+
+const INVALID_VISIBILITY = "visibilidad no válida";
 
 // Aplica una lectura real a la cuenta en memoria (spec 012, RF-9, RF-15). Rango, historial y
 // partidas por `applyRealSync`; el identificador visible y el perfil, tal como los entrega la
@@ -132,7 +138,8 @@ export function createAccountsRouter({
       ...(gameId === undefined ? {} : { gameId }),
     }).sort({ _id: 1 });
     // RF-14: nunca se muestran cuentas cuyo dueño ya no existe (P-21); el orden se conserva.
-    response.status(200).json(await withExistingOwners(accounts));
+    const visible = await withExistingOwners(accounts);
+    response.status(200).json(await presentAccounts(visible.map(toGameAccountJson), sessionUserId));
   });
 
   // RF-3, RF-14, RF-29: sesión → formato → existencia, también del dueño (obtener no comprueba
@@ -148,7 +155,28 @@ export function createAccountsRouter({
       response.status(404).json({ error: ACCOUNT_ERRORS.accountNotFound });
       return;
     }
-    response.status(200).json(account);
+    const [presented] = await presentAccounts([toGameAccountJson(account)], request.userId ?? "");
+    response.status(200).json(presented);
+  });
+
+  // Spec 026 (RF-8, RF-9): quién ve las estadísticas de la cuenta; solo su dueño.
+  router.put("/:id/visibility", async (request, response) => {
+    const { id } = request.params;
+    if (!isValidId(id)) {
+      response.status(400).json({ error: ACCOUNT_ERRORS.invalidId });
+      return;
+    }
+    const visibility = readField(request.body, "visibility");
+    const result = await updateOwnedAccount(id, request.userId ?? "", (account) => {
+      if (!isStatsVisibility(visibility)) return INVALID_VISIBILITY;
+      account.statsVisibility = visibility === "friends" ? "friends" : undefined;
+      return null;
+    });
+    if (!result.ok) {
+      response.status(result.status).json({ error: result.error });
+      return;
+    }
+    response.status(200).json(result.account);
   });
 
   // RF-4..RF-7, RF-29: sesión → datos (RF-6) → duplicado (RF-5).

@@ -28,7 +28,7 @@ import type { ParsedSetCookie } from "./helpers.ts";
 const app = await authApp();
 const api = supertest(app);
 
-const OWN_KEYS = ["avatarColor", "bio", "createdAt", "displayName", "email", "id", "timezone", "username"];
+const OWN_KEYS = ["avatarColor", "bio", "createdAt", "displayName", "email", "emailVerified", "id", "timezone", "username"];
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EPOCH = new Date(0).toUTCString(); // "Thu, 01 Jan 1970 00:00:00 GMT"
 

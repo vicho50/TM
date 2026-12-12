@@ -342,7 +342,7 @@ describe("parseRiotMatch (RF-11, RF-12, RF-36, RF-52, D35, D83, O-5)", () => {
       [1700, "other"],
       [900, "other"],
       [700, "other"],
-      [0, "other"],
+      // La cola 0 (personalizadas) se descarta desde la spec 026, RF-13.
       [987_654, "other"],
     ];
     for (const [queueId, mode] of cases) {

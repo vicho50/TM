@@ -108,7 +108,8 @@ describe("parseConfig", () => {
       jwtSecret: SECRET,
       steam: null, // spec 013, RF-22: sin STEAM_API_KEY, Steam no está configurado
       riot: null, // spec 014, RF-38: sin RIOT_API_KEY, Riot no está configurado
-      leetify: { apiKey: null }, // spec 015, D24: Leetify siempre existe, con o sin clave
+      leetify: { apiKey: null },
+      mail: { transport: "log", publicUrl: "http://localhost:5173" }, // spec 015, D24: Leetify siempre existe, con o sin clave
     });
     const otra = expectConfig(
       parseConfig(
@@ -129,7 +130,7 @@ describe("parseConfig", () => {
       jwtSecret: "otro-secreto",
       steam: null,
       riot: null,
-      leetify: { apiKey: null },
+      leetify: { apiKey: null }, mail: { transport: "log", publicUrl: "http://localhost:5173" },
     });
   });
 
@@ -749,5 +750,65 @@ describe("loadConfig", () => {
     const mensaje = formatConfigErrors(errors);
     assert.match(mensaje, /la base de prueba no puede ser la de desarrollo/);
     assert.doesNotMatch(mensaje, /mongodb:\/\//);
+  });
+});
+
+// Spec 021: envío de correo opcional (RF-13, RF-14, RNF-4, RNF-7).
+describe("parseConfig — correo (021, RF-13, RF-14, RNF-4)", () => {
+  const SMTP = "smtps://usuario:clave-muy-secreta@smtp.ejemplo.cl:465";
+  const FROM = "TeamMatchUp <no@ejemplo.cl>";
+  const COURSE = "https://fullstack.dcc.uchile.cl:7041";
+  const full = { SMTP_URL: SMTP, MAIL_FROM: FROM, PUBLIC_URL: COURSE };
+
+  test("sin SMTP_URL: en desarrollo va al registro; en prueba y producción no hay correo", () => {
+    assert.deepStrictEqual(expectConfig(parseConfig(devEnv())).mail, {
+      transport: "log",
+      publicUrl: "http://localhost:5173",
+    });
+    assert.equal(expectConfig(parseConfig(testEnv())).mail, null);
+    assert.equal(expectConfig(parseConfig(prodEnv())).mail, null);
+  });
+
+  test("en desarrollo sin SMTP usa PUBLIC_URL si es válida y si no la de Vite", () => {
+    assert.equal(expectConfig(parseConfig(devEnv({ PUBLIC_URL: "http://localhost:9999/" }))).mail?.publicUrl, "http://localhost:9999");
+    assert.equal(expectConfig(parseConfig(devEnv({ PUBLIC_URL: "nada" }))).mail?.publicUrl, "http://localhost:5173");
+  });
+
+  test("con las tres variables → SMTP en cualquier entorno", () => {
+    for (const env of [devEnv(full), testEnv(full), prodEnv(full)]) {
+      assert.deepStrictEqual(expectConfig(parseConfig(env)).mail, {
+        transport: "smtp",
+        url: SMTP,
+        from: FROM,
+        publicUrl: COURSE,
+      });
+    }
+  });
+
+  test("con SMTP_URL faltan remitente o dirección → errores sin la contraseña", () => {
+    const errors = expectErrors(parseConfig(devEnv({ SMTP_URL: SMTP })));
+    assert.deepStrictEqual(errors, [
+      "SMTP_URL requiere MAIL_FROM, el remitente de los correos",
+      "SMTP_URL requiere PUBLIC_URL, la dirección de esta instancia",
+    ]);
+  });
+
+  test("SMTP_URL que no es smtp:// ni smtps:// es un error que no la repite", () => {
+    const errors = expectErrors(parseConfig(devEnv({ ...full, SMTP_URL: "https://clave-muy-secreta@x.cl" })));
+    assert.equal(errors.length, 1);
+    assert.ok(!errors.join(" ").includes("clave-muy-secreta"));
+  });
+
+  test("en producción la dirección debe ser https", () => {
+    assert.deepStrictEqual(expectErrors(parseConfig(prodEnv({ ...full, PUBLIC_URL: "http://x.cl" }))), [
+      "PUBLIC_URL debe usar https en producción",
+    ]);
+  });
+
+  test("con clave de Steam, un fallo de PUBLIC_URL se informa una sola vez", () => {
+    const errors = expectErrors(
+      parseConfig(devEnv({ SMTP_URL: SMTP, MAIL_FROM: FROM, STEAM_API_KEY: "0".repeat(32) })),
+    );
+    assert.deepStrictEqual(errors, ["STEAM_API_KEY requiere PUBLIC_URL, la dirección de esta instancia"]);
   });
 });

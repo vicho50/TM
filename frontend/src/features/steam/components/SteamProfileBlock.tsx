@@ -35,7 +35,7 @@ export function SteamProfileBlock({ account, owner, canSync = false }: SteamProf
     return <p className="note note--faint">{canSync ? STEAM_NO_PROFILE_TEXT : NO_DATA_TEXT}</p>;
   }
 
-  const view = steamProfileView(profile);
+  const view = steamProfileView(profile, account.statsRestricted === true);
   const showSteamAvatar = view.avatarUrl !== undefined && !avatarFailed;
 
   return (

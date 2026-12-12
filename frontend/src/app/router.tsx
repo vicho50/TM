@@ -16,6 +16,9 @@ const LoginPage = lazy(() => import('@/features/auth/pages/LoginPage'));
 const RegisterPage = lazy(() => import('@/features/auth/pages/RegisterPage'));
 const ProfilePage = lazy(() => import('@/features/profile/pages/ProfilePage'));
 const SettingsPage = lazy(() => import('@/features/profile/pages/SettingsPage'));
+const ConfirmEmailPage = lazy(() => import('@/features/security/pages/ConfirmEmailPage'));
+const RecoverAccountPage = lazy(() => import('@/features/security/pages/RecoverAccountPage'));
+const FriendsPage = lazy(() => import('@/features/friends/pages/FriendsPage'));
 const MatchesPage = lazy(() => import('@/features/matches/pages/MatchesPage'));
 const SchedulePage = lazy(() => import('@/features/sessions/pages/SchedulePage'));
 const SessionDetailPage = lazy(() => import('@/features/sessions/pages/SessionDetailPage'));
@@ -25,6 +28,9 @@ const RiotVerifyPage = lazy(() => import('@/features/riot/pages/RiotVerifyPage')
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const HomePage = lazy(() => import('@/features/home/pages/HomePage'));
+const VerifyEmailPage = lazy(() => import('@/features/recovery/pages/VerifyEmailPage'));
+const ForgotPasswordPage = lazy(() => import('@/features/recovery/pages/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('@/features/recovery/pages/ResetPasswordPage'));
 
 /**
  * Reglas de sesión de las rutas (RF-25, RF-28, RF-33): las públicas (entrada, login
@@ -49,6 +55,7 @@ export function AppRouter() {
             <Route path={ROUTES.home} element={<HomePage />} />
             <Route path={ROUTES.profile} element={<ProfilePage />} />
             <Route path={ROUTES.settings} element={<SettingsPage />} />
+            <Route path={ROUTES.friends} element={<FriendsPage />} />
             <Route path={ROUTES.matches} element={<MatchesPage />} />
             <Route path={ROUTES.schedule} element={<SchedulePage />} />
             {/* Detalle de una sesión (spec 009, RF-1): protegido y diferido como las demás. */}
@@ -58,6 +65,15 @@ export function AppRouter() {
             {/* Verificación de cuenta de LoL con Riot Games (spec 014, O-2, RF-2, RF-45, RF-46). */}
             <Route path={ROUTES.riotVerify} element={<RiotVerifyPage />} />
           </Route>
+        </Route>
+
+        {/* Spec 021: enlaces de los correos y recuperación, con o sin sesión. */}
+        <Route element={<AuthLayout />}>
+          <Route path={ROUTES.verifyEmail} element={<VerifyEmailPage />} />
+          <Route path={ROUTES.forgotPassword} element={<ForgotPasswordPage />} />
+          <Route path={ROUTES.resetPassword} element={<ResetPasswordPage />} />
+          <Route path={ROUTES.confirmEmail} element={<ConfirmEmailPage />} />
+          <Route path={ROUTES.recoverAccount} element={<RecoverAccountPage />} />
         </Route>
 
         {/*

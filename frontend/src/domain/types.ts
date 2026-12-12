@@ -34,6 +34,8 @@ export interface PublicUser {
 /** El usuario de la sesión: lo público más su correo. */
 export interface User extends PublicUser {
   email: string;
+  /** Spec 021: `true` tras abrir el enlace enviado a ese correo. */
+  emailVerified: boolean;
 }
 
 /** Fotografía del rango de una cuenta en un instante dado. */
@@ -111,6 +113,32 @@ export interface GameAccount {
    * (spec 015, RF-7, RF-8). Con rating no viene.
    */
   premierStatus?: PremierStatus;
+  /** Spec 026: presente solo si las estadísticas son «solo para amigos». */
+  statsVisibility?: 'friends';
+  /** Spec 026: quien consulta no puede ver sus estadísticas (sin historial ni horas). */
+  statsRestricted?: true;
+}
+
+/** Quién ve las estadísticas de una cuenta (spec 026, RF-8). */
+export type StatsVisibility = 'anyone' | 'friends';
+
+/** Lo mínimo de otra persona en las listas de amigos (spec 026, RNF-3: sin correo). */
+export interface FriendRef {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarColor: string;
+}
+
+export interface FriendRequest {
+  id: string;
+  user: FriendRef;
+}
+
+export interface FriendLists {
+  friends: FriendRef[];
+  incoming: FriendRequest[];
+  outgoing: FriendRequest[];
 }
 
 /** Cuenta de CS2 sin rating de Leetify: sin rango Premier o rango no disponible (spec 015). */
@@ -232,4 +260,26 @@ export interface MatchFilters {
   /** Solo cuentas cuyo rango pudo verificarse contra la fuente externa. */
   onlyVerified: boolean;
   search: string;
+}
+
+/** Spec 022 (RF-3): la contraseña fue correcta y falta el código del segundo factor. */
+export interface MfaChallenge {
+  mfaRequired: true;
+  challenge: string;
+}
+
+export type LoginResult = User | MfaChallenge;
+
+/** `GET /api/mfa` (spec 022). */
+export interface MfaStatus {
+  enabled: boolean;
+  backupCodesLeft: number;
+  emailVerified: boolean;
+}
+
+export interface RecoverAccountPayload {
+  email: string;
+  code: string;
+  newEmail: string;
+  password: string;
 }
