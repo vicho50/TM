@@ -1,3 +1,4 @@
+import type { GameId } from '@/domain/types';
 /**
  * Textos literales que fijan las specs 007 y 008. Única fuente: ningún otro archivo los
  * repite, de modo que se pueden buscar y comparar con la spec.
@@ -19,6 +20,8 @@ export const LOADING_TEXT = 'Cargando…';
 export const SENDING_TEXT = 'Enviando…';
 
 /** Texto de un 401 del inicio de sesión sin cuerpo legible (spec 002, RF-9; R22). */
+/** Spec 022: el desafío del segundo paso venció o ya no vale. */
+export const RESTART_LOGIN_TEXT = 'vuelve a escribir tu correo y contraseña';
 export const BAD_CREDENTIALS_TEXT = 'correo o contraseña incorrectos';
 
 /** Avisos fijos de login (RF-4, RF-7, RF-24). */
@@ -26,6 +29,8 @@ export const LOGIN_NOTICES = {
   expired: 'Tu sesión expiró. Vuelve a entrar.',
   otherTab: 'Se cerró o cambió la sesión en otra pestaña.',
   registered: 'Tu cuenta se creó; inicia sesión',
+  accountRecovered: 'Tu cuenta se recuperó. Entra con el correo y la contraseña nuevos.',
+  passwordChanged: 'Tu contraseña cambió. Entra con la nueva.',
 } as const;
 
 export type LoginNotice = keyof typeof LOGIN_NOTICES;
@@ -171,8 +176,15 @@ export const LEETIFY_MATCHES_LABEL = 'Datos de Leetify';
 export const LEETIFY_MATCHES_LOADING = 'Cargando partidas de Leetify…';
 export const LEETIFY_MATCHES_EMPTY = 'No hay partidas disponibles en Leetify';
 
-/** Distancia de rango en la ficha y en la fila de coincidencias: "Δ <n> pts" (RF-6). */
-export const rankDistanceText = (n: number) => `Δ ${n} pts`;
+/** Distancia de rango en la ficha y en la fila de coincidencias (RF-6; spec 024, RF-3). */
+export const rankDistanceText = (gameId: GameId, distance: number, lpOnly = false) => {
+  if (gameId !== 'lol') return `Δ ${distance} pts`;
+  // Spec 024 (RF-3): en LoL, divisiones y LP; entre dos jugadores del tramo superior, solo LP.
+  const divisions = lpOnly ? 0 : Math.floor(distance / 100);
+  const lp = distance - divisions * 100;
+  if (divisions === 0) return `Δ ${lp} LP`;
+  return lp === 0 ? `Δ ${divisions} div.` : `Δ ${divisions} div. ${lp} LP`;
+};
 
 /** Cancelar una sesión (spec 009, RF-23). */
 export const CANCEL_SESSION_LABEL = 'Cancelar sesión';

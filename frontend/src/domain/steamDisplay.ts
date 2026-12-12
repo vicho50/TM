@@ -38,12 +38,14 @@ export interface SteamProfileView {
 }
 
 /** Vista del perfil de Steam: el nombre y el avatar solo si existen; lo demás, siempre con texto. */
-export function steamProfileView(profile: AccountProfile): SteamProfileView {
+export function steamProfileView(profile: AccountProfile, restricted = false): SteamProfileView {
+  // Spec 026: las horas que no llegan por la visibilidad no son «privadas» en Steam.
+  const noHours = restricted ? 'Solo amigos' : STEAM_PRIVATE_TEXT;
   return {
     ...(profile.displayName === undefined ? {} : { displayName: profile.displayName }),
     ...(profile.avatarUrl === undefined ? {} : { avatarUrl: profile.avatarUrl }),
     country: profile.country === undefined ? STEAM_PRIVATE_TEXT : formatCountry(profile.country),
-    hoursTotal: profile.hoursTotal === undefined ? STEAM_PRIVATE_TEXT : formatHours(profile.hoursTotal),
-    hoursRecent: profile.hoursRecent === undefined ? STEAM_PRIVATE_TEXT : formatHours(profile.hoursRecent),
+    hoursTotal: profile.hoursTotal === undefined ? noHours : formatHours(profile.hoursTotal),
+    hoursRecent: profile.hoursRecent === undefined ? noHours : formatHours(profile.hoursRecent),
   };
 }

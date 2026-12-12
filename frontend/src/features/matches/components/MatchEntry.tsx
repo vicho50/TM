@@ -7,6 +7,7 @@ import { formatRange, groupBlocks } from '@/domain/availability';
 import { formatRank, getGame } from '@/domain/games';
 import { verifiedLabel } from '@/domain/origins';
 import { scoreLabel } from '@/domain/matching';
+import { isLolTop } from '@/domain/rankScale';
 import { isLeetifyRank, scoreOriginLabel, showsRankDistance } from '@/domain/premierDisplay';
 import { blockReason, buildProposal, type Proposal } from '@/domain/proposal';
 import type { MatchCandidate, Origin, RankSnapshot } from '@/domain/types';
@@ -38,6 +39,8 @@ interface MatchEntryProps {
   viewerLoaded: boolean;
   /** Origen del rango propio en este juego: con Leetify en cualquiera de los dos lados no se muestra la distancia (spec 015, RF-25). */
   ownRankOrigin: Origin;
+  /** Rango propio vigente: decide si la diferencia de LoL se dice solo en LP (spec 024). */
+  ownRank: RankSnapshot | null | undefined;
   /** Recibe la propuesta ya calculada (RF-29); la página navega a la agenda. */
   onPropose?: (proposal: Proposal) => void;
 }
@@ -50,7 +53,7 @@ interface MatchEntryProps {
  * reacomodan deslizándose a su nueva posición en vez de saltar.
  */
 export const MatchEntry = forwardRef<HTMLElement, MatchEntryProps>(function MatchEntry(
-  { candidate, viewerBlocks, viewerLoaded, ownRankOrigin, onPropose },
+  { candidate, viewerBlocks, viewerLoaded, ownRankOrigin, ownRank, onPropose },
   ref,
 ) {
   const [open, setOpen] = useState(false);
@@ -116,7 +119,11 @@ export const MatchEntry = forwardRef<HTMLElement, MatchEntryProps>(function Matc
               </span>
               {/* RF-25, D31: la cifra se oculta con Leetify; el orden y el filtro siguen usándola (D32). */}
               {showsRankDistance(ownRankOrigin, rankOrigin) ? (
-                <span className="note note--faint num">{rankDistanceText(candidate.rankDistance)}</span>
+                <span className="note note--faint num">{rankDistanceText(
+                    candidate.gameId,
+                    candidate.rankDistance,
+                    isLolTop(rank) && ownRank != null && isLolTop(ownRank),
+                  )}</span>
               ) : null}
               {rankTag}
             </>

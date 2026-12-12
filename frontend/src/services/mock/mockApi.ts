@@ -30,6 +30,8 @@ import type {
   TimeBlock,
   User,
   WeekDay,
+  FriendLists,
+  StatsVisibility,
 } from '@/domain/types';
 import {
   BAD_CREDENTIALS_TEXT,
@@ -83,7 +85,16 @@ interface MockSession {
 type StoredDatabase = MockDatabase & {
   session: MockSession | null;
   readings: Record<string, number>;
+  /** Spec 026: una relación por par de usuarios, pendiente o aceptada. */
+  friendships: MockFriendship[];
 };
+
+interface MockFriendship {
+  id: string;
+  requesterId: string;
+  recipientId: string;
+  accepted: boolean;
+}
 
 function isSession(value: unknown): value is MockSession {
   if (typeof value !== 'object' || value === null) return false;
@@ -101,12 +112,13 @@ function isReadings(value: unknown): value is Record<string, number> {
 }
 
 function normalizeDatabase(
-  raw: MockDatabase & { session?: unknown; readings?: unknown },
+  raw: MockDatabase & { session?: unknown; readings?: unknown; friendships?: MockFriendship[] },
 ): StoredDatabase {
   return {
     ...raw,
     session: isSession(raw.session) ? raw.session : null,
     readings: isReadings(raw.readings) ? raw.readings : {},
+    friendships: Array.isArray(raw.friendships) ? raw.friendships : [],
   };
 }
 
@@ -412,6 +424,57 @@ function gameSummaryOf(account: GameAccount): GameProfileSummary {
   };
 }
 
+/* Amistad y visibilidad (spec 026), con las reglas y los textos del servidor. */
+
+const findRelation = (a: string, b: string) =>
+  database.friendships.find(
+    (relation) =>
+      (relation.requesterId === a && relation.recipientId === b) ||
+      (relation.requesterId === b && relation.recipientId === a),
+  );
+
+/** La cuenta tal como puede verla `viewerId` (RF-10). */
+function presentAccount(account: GameAccount, viewerId: string): GameAccount {
+  if (
+    account.statsVisibility !== 'friends' ||
+    account.userId === viewerId ||
+    findRelation(viewerId, account.userId)?.accepted === true
+  ) {
+    return account;
+  }
+  const restricted: GameAccount = { ...account, rankHistory: [], statsRestricted: true };
+  if (account.profile !== undefined) {
+    const profile = { ...account.profile };
+    delete profile.hoursTotal;
+    delete profile.hoursRecent;
+    restricted.profile = profile;
+  }
+  return restricted;
+}
+
+function friendLists(userId: string): FriendLists {
+  const lists: FriendLists = { friends: [], incoming: [], outgoing: [] };
+  for (const relation of database.friendships) {
+    const sent = relation.requesterId === userId;
+    if (!sent && relation.recipientId !== userId) continue;
+    const other = database.users.find((user) => user.id === (sent ? relation.recipientId : relation.requesterId));
+    if (other === undefined) continue;
+    const ref = { id: other.id, username: other.username, displayName: other.displayName, avatarColor: other.avatarColor };
+    if (relation.accepted) lists.friends.push(ref);
+    else (sent ? lists.outgoing : lists.incoming).push({ id: relation.id, user: ref });
+  }
+  return lists;
+}
+
+/** Quita la relación que cumpla la condición; sin ninguna, 404 con `message`. */
+function removeRelation(userId: string, matches: (relation: MockFriendship) => boolean, message: string): Reply {
+  const index = database.friendships.findIndex(matches);
+  if (index === -1) return fail(404, message);
+  database.friendships.splice(index, 1);
+  persist();
+  return reply(200, friendLists(userId));
+}
+
 const isKnownGame = (value: unknown): value is GameId =>
   typeof value === 'string' && Object.hasOwn(GAMES, value);
 
@@ -690,8 +753,19 @@ function findSession(rawId: string): { session: PlaySession } | { denied: Reply 
 /* Implementación del contrato                                                 */
 /* -------------------------------------------------------------------------- */
 
+const EMAIL_UNAVAILABLE = 'el envío de correos no está disponible';
+const MFA_UNAVAILABLE = 'el segundo factor no está disponible en el modo simulado';
+
 export const mockApi: ApiContract = {
   auth: {
+    // Spec 022: el backend simulado no tiene segundo factor ni recuperación de cuenta.
+    async verifyMfa() {
+      const { body } = await serve<User>(() => fail(503, MFA_UNAVAILABLE), false);
+      return body;
+    },
+    async recover() {
+      await serve<unknown>(() => fail(503, MFA_UNAVAILABLE), false);
+    },
     async login({ email, password }: Credentials): Promise<User> {
       const { body, headers } = await serve<User>((): Reply => {
         // Spec 002, RF-18 y RF-19: campos ausentes -> 400 sin consultar usuarios.
@@ -742,6 +816,7 @@ export const mockApi: ApiContract = {
           bio: '',
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Santiago',
           createdAt: new Date().toISOString(),
+          emailVerified: false,
         };
 
         database.users.push(user);
@@ -775,7 +850,88 @@ export const mockApi: ApiContract = {
     },
   },
 
+  // Spec 021, RF-13: el modo simulado no envía correos, así que no ofrece nada de esto.
+  email: {
+    async status() {
+      const { body } = await serve<{ available: boolean }>(() => reply(200, { available: false }), false);
+      return body;
+    },
+    async resendVerification() {
+      await serve<unknown>(() => fail(503, EMAIL_UNAVAILABLE), false);
+    },
+    async confirm() {
+      await serve<unknown>(() => fail(503, EMAIL_UNAVAILABLE), false);
+    },
+    async change() {
+      const { body } = await serve<{ message: string }>(() => fail(503, EMAIL_UNAVAILABLE), false);
+      return body;
+    },
+    async confirmChange() {
+      await serve<unknown>(() => fail(503, EMAIL_UNAVAILABLE), false);
+    },
+  },
+
+  // Spec 022: el backend simulado no tiene segundo factor.
+  mfa: {
+    async status() {
+      const off = { enabled: false, backupCodesLeft: 0, emailVerified: false };
+      const { body } = await serve<typeof off>(() => reply(200, off), false);
+      return body;
+    },
+    async setup() {
+      const { body } = await serve<{ secret: string; uri: string }>(() => fail(503, MFA_UNAVAILABLE), false);
+      return body;
+    },
+    async enable() {
+      const { body } = await serve<{ backupCodes: string[] }>(() => fail(503, MFA_UNAVAILABLE), false);
+      return body;
+    },
+    async disable() {
+      await serve<unknown>(() => fail(503, MFA_UNAVAILABLE), false);
+    },
+    async regenerateCodes() {
+      const { body } = await serve<{ backupCodes: string[] }>(() => fail(503, MFA_UNAVAILABLE), false);
+      return body;
+    },
+  },
+
+  password: {
+    change: (currentPassword: string, newPassword: string) =>
+      protectedOperation<void>((user) => {
+        if (database.passwords[user.id] !== currentPassword) return fail(400, 'la contraseña actual no es correcta');
+        if (newPassword.length < 8) return fail(400, 'la contraseña debe tener al menos 8 caracteres');
+        if (newPassword === currentPassword) {
+          return fail(400, 'la contraseña nueva debe ser distinta de la actual');
+        }
+        database.passwords[user.id] = newPassword;
+        persist();
+        return reply(200);
+      }),
+    async forgot() {
+      await serve<unknown>(() => fail(503, EMAIL_UNAVAILABLE), false);
+    },
+    async reset() {
+      await serve<unknown>(() => fail(503, EMAIL_UNAVAILABLE), false);
+    },
+  },
+
   profile: {
+    // Spec 027: mismas reglas que el servidor, sin el límite de 30 días (no guarda fechas).
+    changeUsername: (username: string) =>
+      protectedOperation<User>((user) => {
+        const next = username.trim();
+        if (!/^[A-Za-z0-9._-]{3,24}$/.test(next)) {
+          return fail(400, 'el nombre de usuario solo admite de 3 a 24 letras, dígitos, punto, guion y guion bajo');
+        }
+        const taken = database.users.some(
+          (other) => other.id !== user.id && other.username.toLowerCase() === next.toLowerCase(),
+        );
+        if (taken) return fail(400, MESSAGES.usernameTaken);
+        user.username = next;
+        persist();
+        return reply(200, user);
+      }),
+
     updateProfile: (payload: UpdateProfilePayload) =>
       protectedOperation<User>((user) => {
         // Spec 003, RF-7 y RF-8: si algún campo no vale, 400 y no se guarda nada.
@@ -835,6 +991,17 @@ export const mockApi: ApiContract = {
         database.readings[account.id] = 0;
         persist();
         return reply(201, account);
+      }),
+
+    setVisibility: (accountId: string, visibility: StatsVisibility) =>
+      protectedOperation<GameAccount>((user) => {
+        const account = database.accounts.find((candidate) => candidate.id === accountId);
+        if (account === undefined) return fail(404, MESSAGES.accountNotFound);
+        if (account.userId !== user.id) return fail(403, MESSAGES.forbidden);
+        if (visibility === 'friends') account.statsVisibility = 'friends';
+        else delete account.statsVisibility;
+        persist();
+        return reply(200, account);
       }),
 
     unlinkAccount: (accountId: string) =>
@@ -923,6 +1090,57 @@ export const mockApi: ApiContract = {
       }),
   },
 
+  friends: {
+    list: () => protectedOperation<FriendLists>((user) => reply(200, friendLists(user.id))),
+    send: (userId: string) =>
+      protectedOperation<FriendLists>((user) => {
+        if (userId === user.id) return fail(400, 'no puedes enviarte una solicitud a ti mismo');
+        if (!database.users.some((candidate) => candidate.id === userId)) return fail(404, MESSAGES.userNotFound);
+        const relation = findRelation(user.id, userId);
+        if (relation === undefined) {
+          database.friendships.push({
+            id: `friendship-${Date.now()}-${database.friendships.length}`,
+            requesterId: user.id,
+            recipientId: userId,
+            accepted: false,
+          });
+        } else if (relation.accepted) return fail(409, 'ya son amigos');
+        else if (relation.requesterId === user.id) return fail(409, 'ya enviaste una solicitud');
+        else relation.accepted = true; // RF-5
+        persist();
+        return reply(relation === undefined ? 201 : 200, friendLists(user.id));
+      }),
+    accept: (requestId: string) =>
+      protectedOperation<FriendLists>((user) => {
+        const relation = database.friendships.find(
+          (candidate) => candidate.id === requestId && candidate.recipientId === user.id && !candidate.accepted,
+        );
+        if (relation === undefined) return fail(404, 'la solicitud ya no existe');
+        relation.accepted = true;
+        persist();
+        return reply(200, friendLists(user.id));
+      }),
+    removeRequest: (requestId: string) =>
+      protectedOperation<FriendLists>((user) =>
+        removeRelation(
+          user.id,
+          (relation) =>
+            relation.id === requestId &&
+            !relation.accepted &&
+            (relation.requesterId === user.id || relation.recipientId === user.id),
+          'la solicitud ya no existe',
+        ),
+      ),
+    remove: (userId: string) =>
+      protectedOperation<FriendLists>((user) =>
+        removeRelation(
+          user.id,
+          (relation) => relation.accepted && relation === findRelation(user.id, userId),
+          'no son amigos',
+        ),
+      ),
+  },
+
   // Spec 008 (RF-11, plan 4.5): lecturas de otro jugador con los códigos, textos y orden del
   // servidor. `resolveMockUserTarget` hace de `resolveUserTarget` con la forma `user-<dígitos>`.
   users: {
@@ -943,7 +1161,9 @@ export const mockApi: ApiContract = {
         if (!target.ok) return fail(400, MESSAGES.invalidId);
         return reply(
           200,
-          database.accounts.filter((account) => account.userId === target.id),
+          database.accounts
+            .filter((account) => account.userId === target.id)
+            .map((account) => presentAccount(account, user.id)),
         );
       }),
 
@@ -960,6 +1180,10 @@ export const mockApi: ApiContract = {
           (candidate) => candidate.userId === target.id && candidate.gameId === gameId,
         );
         if (!account) return fail(404, MESSAGES.noAccountForGame);
+        const presented = presentAccount(account, user.id);
+        if (presented.statsRestricted) {
+          return reply(200, { account: presented, recentMatches: [], trend: 0, statsRestricted: true });
+        }
         return reply(200, gameSummaryOf(account));
       }),
 
@@ -1004,7 +1228,7 @@ export const mockApi: ApiContract = {
             return [
               {
                 user: toPublicUser(owner),
-                account,
+                account: presentAccount(account, user.id),
                 blocks: database.availability[owner.id] ?? [],
               },
             ];

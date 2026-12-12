@@ -2,6 +2,15 @@
 // Funciones puras.
 
 import { NO_DATA_TEXT } from '@/shared/utils/copy';
+import { lolPosition } from './rankScale';
+import type { GameId } from './types';
+
+interface ProgressRank {
+  normalized: number;
+  tier?: string;
+  division?: string;
+  points?: number;
+}
 
 /**
  * Diferencia normalizada entre la lectura vigente y la primera del historial
@@ -9,12 +18,17 @@ import { NO_DATA_TEXT } from '@/shared/utils/copy';
  * `null` si la cuenta no trae historial: la interfaz muestra "Sin datos" (RF-14, caso
  * defensivo).
  */
-export function rankGainSinceFirst(account: {
-  currentRank: { normalized: number } | null;
-  rankHistory: readonly { normalized: number }[];
-}): number | null {
+export function rankGainSinceFirst(
+  account: {
+    currentRank: ProgressRank | null;
+    rankHistory: readonly ProgressRank[];
+  },
+  gameId?: GameId,
+): number | null {
   const first = account.rankHistory[0];
   if (account.currentRank === null || first === undefined) return null;
+  // Spec 024 (RF-2): en LoL la diferencia se mide en LP.
+  if (gameId === 'lol') return lolPosition(account.currentRank) - lolPosition(first);
   return account.currentRank.normalized - first.normalized;
 }
 
@@ -24,8 +38,9 @@ export function rankGainSinceFirst(account: {
  * lectura"; `gain < 0` → "▼ −n pts desde la primera lectura", con el signo menos U+2212;
  * `null` → `NO_DATA_TEXT` (P62).
  */
-export function formatRankGain(gain: number | null): string {
+export function formatRankGain(gain: number | null, gameId?: GameId): string {
   if (gain === null) return NO_DATA_TEXT;
-  if (gain >= 0) return `▲ +${gain} pts desde la primera lectura`;
-  return `▼ \u2212${Math.abs(gain)} pts desde la primera lectura`;
+  const unit = gameId === 'lol' ? 'LP' : 'pts';
+  if (gain >= 0) return `▲ +${gain} ${unit} desde la primera lectura`;
+  return `▼ \u2212${Math.abs(gain)} ${unit} desde la primera lectura`;
 }

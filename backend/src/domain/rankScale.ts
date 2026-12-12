@@ -85,3 +85,24 @@ export function pointsBand(gameId: GameId, stepIndex: number): { min: number; ma
       return top ? { min: 4500, max: 4999 } : { min: 1000 + 100 * stepIndex, max: 1000 + 100 * stepIndex + 99 };
   }
 }
+
+/* Posición de LoL en LP (spec 024). De Iron IV a Diamond I cada división vale 100 LP; desde Master,
+   un solo tramo en el que los LP no tienen tope. */
+
+const LOL_DIVISION_LP = 100;
+
+/** Primer escalón sin divisiones de LoL (Master). */
+function lolTopStep(): number {
+  return ladder("lol").findIndex((step) => step.division === undefined);
+}
+
+/** `true` si el rango está en el tramo superior de LoL (Master, Grandmaster o Challenger). */
+export function isLolTop(rank: { tier?: string }): boolean {
+  return rank.tier !== undefined && (stepIndexOf("lol", rank.tier) ?? 0) >= lolTopStep();
+}
+
+/** LP acumulados desde Iron IV; un tier desconocido cuenta como el más bajo. */
+export function lolPosition(rank: { tier?: string; division?: string; points?: number }): number {
+  const step = rank.tier === undefined ? 0 : (stepIndexOf("lol", rank.tier, rank.division) ?? 0);
+  return Math.min(step, lolTopStep()) * LOL_DIVISION_LP + Math.max(0, rank.points ?? 0);
+}

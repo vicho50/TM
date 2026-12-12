@@ -28,5 +28,8 @@ export function serverEnv(
     STEAM_API_KEY: "",
     RIOT_API_KEY: "",
     LEETIFY_API_KEY: "",
+    // Spec 021: sin envío de correo, así los escenarios no dependen de él.
+    SMTP_URL: "",
+    MAIL_FROM: "",
   };
 }

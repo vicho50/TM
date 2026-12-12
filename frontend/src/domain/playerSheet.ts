@@ -7,7 +7,8 @@
 import { groupBlocks, intersectBlocks } from './availability';
 import type { BlockRange } from './availability';
 import { GAME_IDS } from './games';
-import { rankDistance } from './matching';
+import { lolDistance, rankDistance } from './matching';
+import { isLolTop } from './rankScale';
 import { blockReason, buildProposal } from './proposal';
 import type { BlockReason, Proposal } from './proposal';
 import { premierStatusText, showsRankDistance } from './premierDisplay';
@@ -95,6 +96,14 @@ export function readNormalized(
   return finiteOrNull(account?.currentRank?.normalized);
 }
 
+/** Lo que la distancia necesita del rango vigente. */
+interface SheetRank {
+  normalized?: unknown;
+  tier?: string;
+  division?: string;
+  points?: number;
+}
+
 /** RF-17 (P30): tasa de victorias del resumen, o `null` si falta o no es un número finito. */
 export function readWinRate(summary: { winRate?: unknown } | null | undefined): number | null {
   return finiteOrNull(summary?.winRate);
@@ -113,7 +122,7 @@ export type DistanceView =
   | { kind: 'noData' }
   | { kind: 'noPremier'; text: string; origin: Origin; handle: string }
   | { kind: 'leetifyHidden'; origin: Origin; handle: string }
-  | { kind: 'value'; points: number; origin: Origin; handle: string };
+  | { kind: 'value'; gameId: GameId; points: number; lpOnly: boolean; origin: Origin; handle: string };
 
 /**
  * Primero las cuentas propias (RF-13 prevalece sobre RF-17 y sobre el estado del resumen,
@@ -124,12 +133,12 @@ export function distanceView(input: {
   myAccounts: Loadable<
     readonly {
       gameId: GameId;
-      currentRank?: { normalized?: unknown } | null;
+      currentRank?: SheetRank | null;
       origins: { rank: Origin };
     }[]
   >;
   theirAccount: Loadable<{
-    currentRank?: { normalized?: unknown } | null;
+    currentRank?: SheetRank | null;
     origins: { rank: Origin };
     handle: string;
     premierStatus?: PremierStatus;
@@ -157,9 +166,16 @@ export function distanceView(input: {
   if (!showsRankDistance(own.origins.rank, origins.rank)) {
     return { kind: 'leetifyHidden', origin: origins.rank, handle };
   }
+  const lol = input.gameId === 'lol';
+  const myRank = own.currentRank ?? {};
+  const theirRank = theirs.value.currentRank ?? {};
   return {
     kind: 'value',
-    points: rankDistance({ normalized: myNormalized }, { normalized: theirNormalized }),
+    gameId: input.gameId,
+    points: lol
+      ? lolDistance(myRank, theirRank)
+      : rankDistance({ normalized: myNormalized }, { normalized: theirNormalized }),
+    lpOnly: lol && isLolTop(myRank) && isLolTop(theirRank),
     origin: origins.rank,
     handle,
   };

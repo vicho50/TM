@@ -1,4 +1,4 @@
-import { CalendarRange, Crosshair, FileUser, SlidersHorizontal } from 'lucide-react';
+import { CalendarRange, Crosshair, FileUser, SlidersHorizontal, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { GameId } from '@/domain/types';
 
@@ -12,6 +12,7 @@ export const ROUTES = {
   settings: '/configuracion',
   matches: '/coincidencias',
   schedule: '/agenda',
+  friends: '/amigos',
   sessionDetail: '/agenda/:sessionId',
   player: '/jugadores/:userId',
   /**
@@ -21,6 +22,15 @@ export const ROUTES = {
   steamReturn: '/verificar/steam',
   /** Verificación de cuenta de LoL con Riot Games (spec 014, O-2, RF-2, RF-45, RF-46). */
   riotVerify: '/verificar/riot',
+  /**
+   * Spec 021: pantallas de los correos. Sirven con o sin sesión, así que van fuera de las dos
+   * guardas; las dos con token son las direcciones que arma el servidor.
+   */
+  verifyEmail: '/verificar/correo',
+  forgotPassword: '/recuperar',
+  resetPassword: '/restablecer',
+  confirmEmail: '/correo/confirmar',
+  recoverAccount: '/recuperar-cuenta',
 } as const;
 
 export type RoutePath = (typeof ROUTES)[keyof typeof ROUTES];
@@ -52,6 +62,7 @@ const PROTECTED_PATHS: readonly string[] = [
   ROUTES.settings,
   ROUTES.matches,
   ROUTES.schedule,
+  ROUTES.friends,
   ROUTES.riotVerify,
 ];
 
@@ -83,5 +94,6 @@ export const NAV_ITEMS: { to: RoutePath; label: string; folio: string; icon: Luc
   { to: ROUTES.profile, label: 'Mi ficha', folio: '01', icon: FileUser },
   { to: ROUTES.matches, label: 'Coincidencias', folio: '02', icon: Crosshair },
   { to: ROUTES.schedule, label: 'Agenda', folio: '03', icon: CalendarRange },
-  { to: ROUTES.settings, label: 'Configuración', folio: '04', icon: SlidersHorizontal },
+  { to: ROUTES.friends, label: 'Amigos', folio: '04', icon: Users },
+  { to: ROUTES.settings, label: 'Configuración', folio: '05', icon: SlidersHorizontal },
 ];

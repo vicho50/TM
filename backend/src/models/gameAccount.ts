@@ -119,6 +119,8 @@ export interface GameAccountFields {
    * (RF-22). Interno: nunca sale en JSON.
    */
   premier?: PremierStatus;
+  /** Spec 026 (RF-8, RF-9): solo «friends» se guarda; sin él, las estadísticas las ve cualquiera. */
+  statsVisibility?: "friends" | undefined;
 }
 
 export type GameAccountDocument = HydratedDocument<GameAccountFields>;
@@ -148,6 +150,8 @@ export interface GameAccountJson {
   pendingBlocks?: PendingBlock[];
   /** Solo si la cuenta de CS2 no tiene rating: «sin rango Premier» o «rango no disponible» (P15-2). */
   premierStatus?: PremierStatusJson;
+  /** Spec 026: presente solo si las estadísticas son «solo para amigos». */
+  statsVisibility?: "friends";
 }
 
 const integer = {
@@ -266,6 +270,7 @@ export function toGameAccountJson(account: GameAccountDocument): GameAccountJson
     ...(pendingBlocks !== undefined && pendingBlocks.length > 0
       ? { pendingBlocks: [...pendingBlocks] }
       : {}),
+    ...(account.statsVisibility === "friends" ? { statsVisibility: "friends" as const } : {}),
     ...(premier === "unrated" || premier === "unavailable"
       ? { premierStatus: premier }
       : premier === undefined && account.gameId === "cs2" && verification?.source === "steam"
@@ -280,6 +285,7 @@ const GameAccountSchema = new Schema<GameAccountFields>(
     gameId: { type: String, required: true, enum: GAME_IDS },
     // Sin `trim` ni `lowercase`: el controlador guarda el identificador sin espacios en los
     // extremos y con sus mayúsculas (DP-19).
+    statsVisibility: { type: String, enum: ["friends"] },
     handle: { type: String, required: true },
     // Se calcula en `pre("validate")`; `required` es la red de seguridad (P12-4).
     handleKey: { type: String, required: true },

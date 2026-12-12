@@ -261,3 +261,20 @@ describe("createCsrfToken", () => {
     assert.notEqual(first, second);
   });
 });
+
+describe("versión de las sesiones (spec 021, RF-11)", () => {
+  test("con versión 0 la credencial no cambia; con una mayor lleva sv", () => {
+    const plain = jwt.decode(signSessionToken({ ...CLAIMS, sessionVersion: 0 }, SECRET, T)) as Record<string, unknown>;
+    assert.equal(Object.hasOwn(plain, "sv"), false);
+    const versioned = signSessionToken({ ...CLAIMS, sessionVersion: 2 }, SECRET, T);
+    assert.equal((jwt.decode(versioned) as Record<string, unknown>)["sv"], 2);
+    assert.deepEqual(check(versioned), { ok: true, userId: USER_ID, sessionVersion: 2 });
+  });
+
+  test("sv que no es un entero positivo → token inválido", () => {
+    for (const sv of [0, -1, 1.5, "1", null]) {
+      const token = jwt.sign({ id: USER_ID, username: "Ana", csrf: CSRF, sv, iat: T }, SECRET, { expiresIn: 3600 });
+      assert.equal(errorOf(check(token)), SESSION_MESSAGES.invalidToken, String(sv));
+    }
+  });
+});

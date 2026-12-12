@@ -9,8 +9,8 @@ export type MatchMode = (typeof MATCH_MODES)[number];
 
 /**
  * Colas de Match-v5 con modo propio (spec 020, Definiciones; D7): Solo/Dúo (420), Flex (440), normales (400
- * con selección, 430 a ciegas y 490 partida rápida) y ARAM (450). Clash, Arena, URF, eventos y partidas
- * personalizadas no están: son `other`.
+ * con selección, 430 a ciegas y 490 partida rápida) y ARAM (450). Clash, Arena, URF y eventos no están: son
+ * `other`. Las personalizadas no se guardan (spec 026, RF-13).
  */
 const QUEUE_MODES: ReadonlyMap<number, MatchMode> = new Map<number, MatchMode>([
   [420, "solo"],

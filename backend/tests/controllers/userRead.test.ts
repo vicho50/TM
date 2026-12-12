@@ -27,7 +27,7 @@ const app = await authApp();
 const api = supertest(app);
 
 const PUBLIC_KEYS = ["avatarColor", "bio", "createdAt", "displayName", "id", "timezone", "username"];
-const OWN_KEYS = [...PUBLIC_KEYS, "email"].sort();
+const OWN_KEYS = [...PUBLIC_KEYS, "email", "emailVerified"].sort();
 
 const ANA = { email: "ana@example.com", username: "Ana" } as const;
 const BETO = { email: "beto@example.com", username: "Beto" } as const;
@@ -88,6 +88,7 @@ async function publicData(session: SignedUp): Promise<Record<string, unknown>> {
   assert.ok(typeof own === "object" && own !== null);
   const copy: Record<string, unknown> = { ...own };
   delete copy["email"];
+  delete copy["emailVerified"];
   return copy;
 }
 

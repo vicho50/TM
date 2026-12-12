@@ -46,6 +46,18 @@ export interface LeetifyConfig {
   apiKey: string | null;
 }
 
+/**
+ * Spec 021: envío de correo. `smtp` si hay `SMTP_URL`; `log` (se escribe en el registro) solo en
+ * desarrollo sin ella (RF-14); en otro caso no existe y no se envían correos (RF-13).
+ */
+export type MailConfig =
+  /** `url` lleva la contraseña: nunca en respuestas, mensajes ni registros (RNF-4). */
+  | { transport: "smtp"; url: string; from: string; publicUrl: string }
+  | { transport: "log"; publicUrl: string };
+
+/** Dirección de la interfaz en desarrollo cuando no se define `PUBLIC_URL`. */
+export const DEV_PUBLIC_URL = "http://localhost:5173";
+
 export interface Config {
   nodeEnv: NodeEnv;
   port: number;
@@ -55,6 +67,7 @@ export interface Config {
   steam: SteamConfig | null; // spec 013: null = Steam no configurado (RF-22)
   riot: RiotConfig | null; // spec 014: null = Riot no configurado (RF-38)
   leetify: LeetifyConfig; // spec 015: siempre presente; su clave es opcional (D24)
+  mail: MailConfig | null; // spec 021: null = no se envían correos (RF-13)
 }
 
 export type ConfigResult = { ok: true; config: Config } | { ok: false; errors: string[] };
@@ -74,6 +87,9 @@ const MESSAGES = {
   invalidPublicUrl:
     "PUBLIC_URL no es válida: debe ser una dirección http o https con servidor y puerto, sin ruta, consulta ni #",
   publicUrlNotHttps: "PUBLIC_URL debe usar https en producción",
+  invalidSmtpUrl: "SMTP_URL no es válida: debe empezar por smtp:// o smtps:// e indicar el servidor",
+  smtpWithoutFrom: "SMTP_URL requiere MAIL_FROM, el remitente de los correos",
+  smtpWithoutUrl: "SMTP_URL requiere PUBLIC_URL, la dirección de esta instancia",
   header: "configuración inválida, el servidor no arranca:",
 } as const;
 
@@ -114,6 +130,41 @@ export function parsePublicUrl(raw: string): string | null {
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
   if (url.hostname === "" || url.username !== "" || url.password !== "" || url.pathname !== "/") return null;
   return url.origin;
+}
+
+function isSmtpUrl(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    return (url.protocol === "smtp:" || url.protocol === "smtps:") && url.hostname !== "";
+  } catch {
+    return false;
+  }
+}
+
+// Spec 021 (RF-13, RF-14, RNF-4, RNF-7). Añade sus errores a `errors`; ninguno incluye `SMTP_URL`.
+function parseMail(env: EnvSource, nodeEnv: NodeEnv | null, errors: string[]): MailConfig | null {
+  const smtpUrl = env.SMTP_URL;
+  const rawUrl = env.PUBLIC_URL;
+  const publicUrl = rawUrl === undefined || isBlank(rawUrl) ? null : parsePublicUrl(rawUrl);
+
+  if (smtpUrl === undefined || isBlank(smtpUrl)) {
+    // Sin SMTP, una `PUBLIC_URL` inválida no es un error (spec 013, RF-22).
+    return nodeEnv === "development" ? { transport: "log", publicUrl: publicUrl ?? DEV_PUBLIC_URL } : null;
+  }
+  if (!isSmtpUrl(smtpUrl)) errors.push(MESSAGES.invalidSmtpUrl);
+  const from = env.MAIL_FROM;
+  if (from === undefined || isBlank(from)) errors.push(MESSAGES.smtpWithoutFrom);
+  // Con clave de Steam, los errores de `PUBLIC_URL` ya los informa su bloque: no se repiten.
+  const reported = !isBlank(env.STEAM_API_KEY);
+  if (rawUrl === undefined || isBlank(rawUrl)) {
+    if (!reported) errors.push(MESSAGES.smtpWithoutUrl);
+  } else if (publicUrl === null) {
+    if (!reported) errors.push(MESSAGES.invalidPublicUrl);
+  } else if (nodeEnv === "production" && !publicUrl.startsWith("https://")) {
+    if (!reported) errors.push(MESSAGES.publicUrlNotHttps);
+  }
+  if (from === undefined || isBlank(from) || publicUrl === null) return null;
+  return { transport: "smtp", url: smtpUrl, from, publicUrl };
 }
 
 function isNodeEnv(value: string): value is NodeEnv {
@@ -212,11 +263,13 @@ export function parseConfig(env: EnvSource): ConfigResult {
     apiKey: rawLeetifyKey !== undefined && !isBlank(rawLeetifyKey) ? rawLeetifyKey : null,
   };
 
+  const mail = parseMail(env, nodeEnv, errors);
+
   if (missing.length > 0) errors.unshift(MESSAGES.missing(missing));
   if (errors.length > 0 || nodeEnv === null || port === null || db === null || jwtSecret === null) {
     return { ok: false, errors };
   }
-  return { ok: true, config: { nodeEnv, port, host, db, jwtSecret, steam, riot, leetify } };
+  return { ok: true, config: { nodeEnv, port, host, db, jwtSecret, steam, riot, leetify, mail } };
 }
 
 export function formatConfigErrors(errors: readonly string[]): string {

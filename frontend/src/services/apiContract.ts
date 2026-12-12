@@ -3,11 +3,14 @@ import type {
   GameAccount,
   GameId,
   LeetifyMatches,
+  LoginResult,
   MatchCandidate,
   MatchFilters,
   MatchRecord,
+  MfaStatus,
   PlaySession,
   PublicUser,
+  RecoverAccountPayload,
   RegisterPayload,
   RiotChallenge,
   RiotConfirmResult,
@@ -15,6 +18,8 @@ import type {
   TimeBlock,
   User,
   WeekDay,
+  FriendLists,
+  StatsVisibility,
 } from '@/domain/types';
 
 export interface LinkAccountPayload {
@@ -58,6 +63,8 @@ export interface UpdateProfilePayload {
 /** Resumen que alimenta la vista de perfil para un juego concreto. */
 export interface GameProfileSummary {
   account: GameAccount;
+  /** Spec 026 (RF-10): las estadísticas son solo para amigos y quien consulta no lo es. */
+  statsRestricted?: true;
   /**
    * Las 8 primeras partidas guardadas; en una cuenta de LoL con datos de Riot, todas las guardadas (hasta 20), cada
    * una con su `mode` (spec 020, RF-12; plan, §5).
@@ -89,16 +96,66 @@ export type SteamCompleteResult =
  */
 export interface ApiContract {
   auth: {
-    /** Inicia sesión y guarda el comprobante anti-CSRF; devuelve al usuario. */
-    login(credentials: Credentials): Promise<User>;
+    /**
+     * Inicia sesión y guarda el comprobante anti-CSRF; devuelve al usuario. Con segundo factor no
+     * abre sesión: devuelve el desafío del segundo paso (spec 022, RF-3).
+     */
+    login(credentials: Credentials): Promise<LoginResult>;
+    /** `POST /api/auth/mfa`: segundo paso, con código de la aplicación o de respaldo. */
+    verifyMfa(challenge: string, code: string): Promise<User>;
+    /** `POST /api/auth/recover`: correo y contraseña nuevos con un código de respaldo (RF-12). */
+    recover(payload: RecoverAccountPayload): Promise<void>;
     /** Crea la cuenta; no abre sesión (spec 002). */
     register(payload: RegisterPayload): Promise<User>;
     /** Consulta la sesión vigente; `null` solo si el servidor responde 401. */
     me(): Promise<User | null>;
     logout(): Promise<void>;
   };
+  /** Verificación del correo (spec 021): `/api/email`. */
+  email: {
+    /** `GET /api/email`: ¿la instancia puede enviar correos? (RF-13). */
+    status(): Promise<{ available: boolean }>;
+    /** `POST /api/email/verification`: reenvía el enlace al usuario de la sesión (RF-5). */
+    resendVerification(): Promise<void>;
+    /** `POST /api/email/verification/confirm`: usa el enlace; no exige sesión (RF-2). */
+    confirm(token: string): Promise<void>;
+    /** `POST /api/email/change`: envía el enlace al correo nuevo (spec 022, RF-8). */
+    change(email: string, password: string, code: string): Promise<{ message: string }>;
+    /** `POST /api/email/change/confirm`: aplica el cambio; no exige sesión (RF-9). */
+    confirmChange(token: string): Promise<void>;
+  };
+  /** Segundo factor (spec 022): `/api/mfa`. */
+  mfa: {
+    status(): Promise<MfaStatus>;
+    setup(password: string): Promise<{ secret: string; uri: string }>;
+    enable(code: string): Promise<{ backupCodes: string[] }>;
+    disable(password: string, code: string): Promise<void>;
+    regenerateCodes(password: string, code: string): Promise<{ backupCodes: string[] }>;
+  };
+  /** Recuperación de contraseña (spec 021): `/api/password`, sin sesión. */
+  password: {
+    /** `POST /api/password/forgot` (RF-7). */
+    forgot(email: string): Promise<void>;
+    /** `POST /api/password/reset` (RF-9). */
+    reset(token: string, password: string): Promise<void>;
+    /** `POST /api/password/change`: con sesión; `code` solo con segundo factor (spec 027). */
+    change(currentPassword: string, newPassword: string, code: string): Promise<void>;
+  };
+  /** Amistades (spec 026): `/api/friends`; cada operación devuelve las listas al día. */
+  friends: {
+    list(): Promise<FriendLists>;
+    send(userId: string): Promise<FriendLists>;
+    accept(requestId: string): Promise<FriendLists>;
+    /** Rechaza la recibida o cancela la enviada (RF-3). */
+    removeRequest(requestId: string): Promise<FriendLists>;
+    remove(userId: string): Promise<FriendLists>;
+  };
   profile: {
+    /** `PUT /api/accounts/:id/visibility` (spec 026, RF-8). */
+    setVisibility(accountId: string, visibility: StatsVisibility): Promise<GameAccount>;
     updateProfile(payload: UpdateProfilePayload): Promise<User>;
+    /** `PUT /api/users/me/username` (spec 027, RF-4). */
+    changeUsername(username: string): Promise<User>;
     getAccounts(): Promise<GameAccount[]>;
     linkAccount(payload: LinkAccountPayload): Promise<GameAccount>;
     unlinkAccount(accountId: string): Promise<void>;

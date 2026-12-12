@@ -19,6 +19,7 @@ import { isSessionCleared } from '@/services/api';
 import { REREAD_TEXT, SENDING_TEXT } from '@/shared/utils/copy';
 import { pluralize } from '@/shared/utils/format';
 import { RiotVerifyButton } from '@/features/riot/components/RiotVerifyButton';
+import { SecuritySection } from '@/features/security/components/SecuritySection';
 import { SteamVerifyButton } from '@/features/steam/components/SteamVerifyButton';
 import { AccountRow } from '../components/AccountRow';
 import { UnlinkAccountDialog } from '../components/UnlinkAccountDialog';
@@ -28,6 +29,7 @@ import {
   useAvailability,
   useSaveAvailability,
   useSyncAccount,
+  useSetVisibility,
   useUnlinkAccount,
   useUpdateProfile,
 } from '../hooks';
@@ -42,6 +44,7 @@ export default function SettingsPage() {
   const saveAvailability = useSaveAvailability();
   const unlinkAccount = useUnlinkAccount();
   const syncAccount = useSyncAccount();
+  const setVisibility = useSetVisibility();
   const updateProfile = useUpdateProfile();
 
   const accounts = accountsQuery.data ?? [];
@@ -255,6 +258,7 @@ export default function SettingsPage() {
           ) : (
             <>
               <MutationNotice error={accountError} padded />
+              <MutationNotice error={setVisibility.error} padded />
               {syncNotice ? (
                 <div className="sheet__body">
                   <Notice tone="pen" role="status">
@@ -270,6 +274,7 @@ export default function SettingsPage() {
                     account={account}
                     onSync={syncGame}
                     onUnlink={unlinkGame}
+                    onVisibility={(accountId, visibility) => setVisibility.mutate({ accountId, visibility })}
                     unlinkButtonRef={unlinkButtonRef(account.id)}
                     syncing={syncAccount.isPending && syncAccount.variables === account.id}
                     unlinking={unlinkAccount.isPending && unlinkAccount.variables === account.id}
@@ -349,6 +354,8 @@ export default function SettingsPage() {
           </div>
         ) : null}
       </section>
+
+      <SecuritySection email={user.email} username={user.username} />
 
       <UnlinkAccountDialog
         open={unlinkOpen}
