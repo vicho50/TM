@@ -289,7 +289,7 @@ function RankDemo() {
           viewport={{ once: true }}
           transition={{ delay: 1.3, duration: 0.5 }}
         >
-          Δ 6 pts · compatibles
+          Δ 2 div. · compatibles
         </motion.span>
         <span className="label">Challenger</span>
       </div>

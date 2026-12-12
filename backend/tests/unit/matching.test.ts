@@ -6,6 +6,8 @@ import {
   compareByCodePoint,
   compareCandidates,
   foldText,
+  lolDistance,
+  scoreLolCandidate,
   matchesSearch,
   rankDistance,
   scoreCandidate,
@@ -17,7 +19,7 @@ import type {
   RankedAccount,
 } from "../../src/domain/matching.ts";
 import type { MatchCriteria } from "../../src/domain/matchQuery.ts";
-import { ladder, normalizeStep } from "../../src/domain/rankScale.ts";
+import { ladder, lolPosition, normalizeStep } from "../../src/domain/rankScale.ts";
 import type { GameId } from "../../src/domain/games.ts";
 
 // Spec 005, RF-2, RF-3 (distancia y puntaje), RF-4, RF-7, RF-8, RF-9, RF-17, DP5-7, DP5-8,
@@ -200,7 +202,8 @@ function makeCandidate(
 }
 
 const NO_FILTERS: MatchCriteria = {
-  gameId: "lol",
+  // Spec 024: LoL mide en LP; las pruebas generales usan CS2, que sigue en la escala 0-100.
+  gameId: "cs2",
   maxRankDistance: 100,
   minSharedHours: 0,
   onlyVerified: false,
@@ -562,5 +565,47 @@ describe("armado", () => {
     assert.deepStrictEqual(blocks, ["0-2", "0-1"]);
     assert.deepStrictEqual(viewerBlocks, ["0-1", "0-2"]);
     assert.deepStrictEqual(inputs, [input]);
+  });
+});
+
+describe("distancia de LoL en LP (spec 024)", () => {
+  const rank = (tier: string, division: string | undefined, points: number) => ({
+    tier,
+    ...(division === undefined ? {} : { division }),
+    points,
+  });
+
+  test("cada división vale 100 LP y desde Master solo cuentan los LP", () => {
+    assert.strictEqual(lolPosition(rank("Iron", "IV", 0)), 0);
+    assert.strictEqual(lolPosition(rank("Diamond", "I", 99)), 2799);
+    assert.strictEqual(lolPosition(rank("Master", undefined, 150)), 2950);
+    assert.strictEqual(lolPosition(rank("Challenger", undefined, 900)), 3700);
+  });
+
+  test("casos límite: divisiones contiguas y tramo superior", () => {
+    assert.strictEqual(lolDistance(rank("Gold", "I", 90), rank("Platinum", "IV", 10)), 20);
+    assert.strictEqual(lolDistance(rank("Diamond", "I", 40), rank("Master", undefined, 150)), 210);
+    assert.strictEqual(lolDistance(rank("Master", undefined, 50), rank("Grandmaster", undefined, 600)), 550);
+  });
+
+  test("puntaje: la parte de rango llega a 0 a los 750 LP", () => {
+    assert.strictEqual(scoreLolCandidate(0, 0), 55);
+    assert.strictEqual(scoreLolCandidate(0, 8), 100);
+    assert.strictEqual(scoreLolCandidate(300, 4), 56);
+    assert.strictEqual(scoreLolCandidate(750, 0), 0);
+    assert.strictEqual(scoreLolCandidate(2800, 8), 45);
+  });
+
+  test("el filtro llega en divisiones de 100 LP", () => {
+    const gold = (points: number) => ({ tier: "Gold", division: "II", points, normalized: 40 });
+    const viewer = { userId: "viewer", account: { userId: "viewer", currentRank: gold(0), verified: false }, blocks: [] };
+    const other = {
+      user: makeUser("otro"),
+      account: { userId: "otro", currentRank: { ...gold(20), division: "I" }, verified: false },
+      blocks: [],
+    };
+    const criteria: MatchCriteria = { gameId: "lol", maxRankDistance: 2, minSharedHours: 0, onlyVerified: false, search: null };
+    assert.strictEqual(buildMatches(criteria, viewer, [other])[0]?.rankDistance, 120);
+    assert.deepStrictEqual(buildMatches({ ...criteria, maxRankDistance: 1 }, viewer, [other]), []);
   });
 });

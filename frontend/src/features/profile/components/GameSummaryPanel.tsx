@@ -85,6 +85,20 @@ export function GameSummaryPanel({
   // Partidas de Leetify (CS2 con Steam): en vivo y sin tasa de victorias (spec 019, RF-2, RF-4).
   const leetifyMatches = showsLeetifyMatches(summary.account.origins.matches);
 
+  // Spec 026 (RF-10): sin permiso no hay historial ni partidas, solo la cuenta y el aviso.
+  if (summary.statsRestricted) {
+    return (
+      <div className="ficha__game">
+        <div>
+          <AccountRow account={summary.account} showHandleLabel={showHandleLabel} owner={owner} />
+        </div>
+        <div className="ficha__matches">
+          <Notice>Este jugador solo muestra sus estadísticas a sus amigos.</Notice>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="ficha__game">
       <div>

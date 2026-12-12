@@ -11,7 +11,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app.ts";
 import { startServer } from "./server.ts";
+import { createCachedLeetifyClient } from "./services/leetifyCache.ts";
 import { createLeetifyClient } from "./services/leetifyClient.ts";
+import { createMailer } from "./services/mailer.ts";
 import { createRiotClient } from "./services/riotClient.ts";
 import { createSteamClient } from "./services/steamClient.ts";
 import { formatConfigErrors, loadConfig } from "./utils/config.ts";
@@ -37,11 +39,13 @@ try {
   // Spec 013 (RF-22, RNF-2) y spec 014 (RF-38, RNF-4): las claves solo construyen sus clientes;
   // sin ellas no hay integración y `/api/steam` o `/api/riot` responden que no están disponibles.
   // Spec 015 (D24, P15-9): Leetify funciona sin clave, así que su cliente se construye siempre.
-  const { jwtSecret, nodeEnv, steam, riot, leetify } = result.config;
+  // Spec 021 (RF-13, RF-14): sin envío configurado no hay integración de correo.
+  const { jwtSecret, nodeEnv, steam, riot, leetify, mail } = result.config;
   const app = createApp({
     jwtSecret,
     nodeEnv,
-    leetifyClient: createLeetifyClient({ apiKey: leetify.apiKey }),
+    // Spec 023: las partidas se guardan 15 minutos en memoria para consultar menos a Leetify.
+    leetifyClient: createCachedLeetifyClient(createLeetifyClient({ apiKey: leetify.apiKey })),
     ...(uiDir === undefined ? {} : { uiDir }),
     ...(steam === null
       ? {}
@@ -49,6 +53,9 @@ try {
     ...(riot === null
       ? {}
       : { riotIntegration: { client: createRiotClient({ apiKey: riot.apiKey }) } }),
+    ...(mail === null
+      ? {}
+      : { mailIntegration: { mailer: createMailer(mail, logger), publicUrl: mail.publicUrl } }),
   });
   await startServer(result.config, { app, log: logger });
 } catch (error) {

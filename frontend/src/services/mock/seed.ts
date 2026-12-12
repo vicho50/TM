@@ -288,6 +288,7 @@ export function createSeedDatabase(): MockDatabase {
     bio: person.bio,
     timezone: 'America/Santiago',
     createdAt: daysAgo(random.int(20, 400)),
+    emailVerified: true,
   }));
 
   const passwords: Record<string, string> = {};

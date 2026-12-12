@@ -4,7 +4,7 @@ import { formatRank, getGame } from '@/domain/games';
 import { verifiedLabel } from '@/domain/origins';
 import { isLeetifyRank, premierStatusText } from '@/domain/premierDisplay';
 import { isBlockPending } from '@/domain/riotDisplay';
-import type { GameAccount, RankSnapshot } from '@/domain/types';
+import type { GameAccount, RankSnapshot, StatsVisibility } from '@/domain/types';
 import { RiotProfileBlock } from '@/features/riot/components/RiotProfileBlock';
 import { RiotVerifyButton } from '@/features/riot/components/RiotVerifyButton';
 import { SteamProfileBlock } from '@/features/steam/components/SteamProfileBlock';
@@ -15,6 +15,7 @@ import { Spinner } from '@/shared/components/Spinner';
 import { Icon } from '@/shared/components/Icon';
 import { LeetifyAttribution } from '@/shared/components/LeetifyAttribution';
 import { OriginTag } from '@/shared/components/OriginTag';
+import { SelectField } from '@/shared/components/SelectField';
 import { Stamp } from '@/shared/components/Stamp';
 import {
   NO_DATA_TEXT,
@@ -33,6 +34,8 @@ interface AccountRowProps {
   account: GameAccount;
   onSync?: (accountId: string) => void;
   onUnlink?: (accountId: string) => void;
+  /** Spec 026 (RF-8): el dueño elige quién ve sus estadísticas. */
+  onVisibility?: (accountId: string, visibility: StatsVisibility) => void;
   /** Referencia del botón «Desvincular», para devolverle el foco al cerrar la ventana (spec 017, RF-24). */
   unlinkButtonRef?: Ref<HTMLButtonElement>;
   /** Esta cuenta se está resincronizando: su botón dice "Enviando…" (RF-20). */
@@ -62,6 +65,7 @@ export function AccountRow({
   account,
   onSync,
   onUnlink,
+  onVisibility,
   unlinkButtonRef,
   syncing = false,
   unlinking = false,
@@ -167,6 +171,22 @@ export function AccountRow({
       {offerRiotVerify && account.gameId === 'lol' && !account.verified ? (
         <div className="account__actions">
           <RiotVerifyButton />
+        </div>
+      ) : null}
+
+      {onVisibility ? (
+        <div className="account__visibility">
+          <SelectField
+            id={`visibility-${account.id}`}
+            label={`Quién ve tus estadísticas de ${game.name}`}
+            value={account.statsVisibility ?? 'anyone'}
+            onChange={(value) => onVisibility(account.id, value === 'friends' ? 'friends' : 'anyone')}
+            options={[
+              { value: 'anyone', label: 'Cualquiera' },
+              { value: 'friends', label: 'Solo amigos' },
+            ]}
+          />
+          <p className="note note--faint">Tu rango vigente y las coincidencias no cambian.</p>
         </div>
       ) : null}
 

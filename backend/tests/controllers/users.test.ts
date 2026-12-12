@@ -14,7 +14,7 @@ import { VALID_REGISTRATION, authApp, closeTestServers, registerUser } from "./h
 const app = await authApp();
 const api = supertest(app);
 
-const OWN_KEYS = ["avatarColor", "bio", "createdAt", "displayName", "email", "id", "timezone", "username"];
+const OWN_KEYS = ["avatarColor", "bio", "createdAt", "displayName", "email", "emailVerified", "id", "timezone", "username"];
 
 before(async () => {
   await connectDatabase(testConfig().db);

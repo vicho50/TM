@@ -1,4 +1,5 @@
 import type { PublicUser } from '@/domain/types';
+import { FriendshipActions } from '@/features/friends/components/FriendshipActions';
 import { Monogram } from '@/shared/components/Monogram';
 import { JOINED_TEXT } from '@/shared/utils/copy';
 import { timeAgo } from '@/shared/utils/format';
@@ -24,6 +25,7 @@ export function PlayerHeader({ player }: PlayerHeaderProps) {
             @{player.username} · {player.timezone}{` · ${JOINED_TEXT} `}{timeAgo(player.createdAt)}
           </p>
           {player.bio ? <p className="ficha__bio">{player.bio}</p> : null}
+          <FriendshipActions playerId={player.id} />
         </div>
       </div>
     </header>

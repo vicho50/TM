@@ -82,6 +82,7 @@ function get(user: SignedUp, query: string): supertest.Test {
 interface AccountData {
   gameId?: GameId;
   normalized?: number;
+  points?: number;
   verified?: boolean;
   handle?: string;
 }
@@ -89,7 +90,7 @@ interface AccountData {
 // Cuenta de `userId` con la fotografía elegida por la prueba (`normalized` fija la posición).
 async function createAccount(userId: string, data: AccountData = {}) {
   const recordedAt = new Date(FIXED_NOW);
-  const snapshot = { tier: "Oro", division: "II", points: 40, normalized: data.normalized ?? 50, recordedAt };
+  const snapshot = { tier: "Oro", division: "II", points: data.points ?? 40, normalized: data.normalized ?? 50, recordedAt };
   const gameId = data.gameId ?? "lol";
   return GameAccount.create({
     user: userId,
@@ -448,8 +449,8 @@ describe("respuesta", () => {
     const beto = await signUp(app, BETO);
     await setAvailability(ana.id, ["0-5", "0-23", "2-20"]);
     await setAvailability(beto.id, ["2-20", "0-5", "4-9"]);
-    await createAccount(ana.id, { normalized: 40 });
-    const betoAccount = await createAccount(beto.id, { normalized: 44, verified: true, handle: "beto#LAS" });
+    await createAccount(ana.id, { points: 40 });
+    const betoAccount = await createAccount(beto.id, { points: 44, verified: true, handle: "beto#LAS" });
 
     const response = await get(ana, "?game=lol");
 
@@ -572,14 +573,14 @@ describe("respuesta", () => {
     assert.strictEqual(r6.body[0].account.handle, "beto-r6");
   });
 
-  test("los filtros válidos llegan al motor (máximo 3 deja fuera a quien está a 4)", async () => {
+  test("los filtros válidos llegan al motor (máximo 2 deja fuera a quien está a 300 LP)", async () => {
     const ana = await signUp(app, ANA);
     const beto = await signUp(app, BETO);
-    await createAccount(ana.id, { normalized: 40 });
-    await createAccount(beto.id, { normalized: 44 });
+    await createAccount(ana.id, { points: 40 });
+    await createAccount(beto.id, { points: 340 });
 
-    const all = await get(ana, "?game=lol&maxRankDistance=4");
-    const none = await get(ana, "?game=lol&maxRankDistance=3");
+    const all = await get(ana, "?game=lol&maxRankDistance=3");
+    const none = await get(ana, "?game=lol&maxRankDistance=2");
 
     assert.strictEqual(all.body.length, 1);
     assert.deepStrictEqual(none.body, []);
@@ -730,15 +731,15 @@ describe("filtros y orden", () => {
     await addPlayer("aperfecto", { blocks: [...V8].reverse(), accounts: { lol: { step: 15 } } });
 
     // aperfecto: d 0, 8 bloques → 0,55·100 + 0,45·100 = 100.
-    // bmedio:    d 10 (60 − 50), 4 bloques → 0,55·60 + 0,45·50 = 33 + 22,5 = 55,5 → 56.
+    // bmedio:    d 300 LP (R = 60), 4 bloques → 0,55·60 + 0,45·50 = 33 + 22,5 = 55,5 → 56.
     // dcero:     d 0, 0 bloques → 55.
-    // cfuerte:   d 40 (90 − 50) → R = 0; 8 bloques → 45.
+    // cfuerte:   d 1200 LP → R = 0; 8 bloques → 45.
     const response = await get(ana, "?game=lol");
     assert.deepStrictEqual(readRows(response), [
       { username: "aperfecto", rankDistance: 0, shared: 8, score: 100 },
-      { username: "bmedio", rankDistance: 10, shared: 4, score: 56 },
+      { username: "bmedio", rankDistance: 300, shared: 4, score: 56 },
       { username: "dcero", rankDistance: 0, shared: 0, score: 55 },
-      { username: "cfuerte", rankDistance: 40, shared: 8, score: 45 },
+      { username: "cfuerte", rankDistance: 1200, shared: 8, score: 45 },
     ]);
     const perfect: unknown = response.body[0].sharedBlocks;
     const medium: unknown = response.body[1].sharedBlocks;
@@ -758,10 +759,10 @@ describe("filtros y orden", () => {
     // 2.º Zoe y 3.º beto: misma distancia y 9 bloques; "Z" (90) va antes que "b" (98).
     // 4.º alfa: misma distancia pero 8 bloques.
     assert.deepStrictEqual(readRows(await get(ana, "?game=lol")), [
-      { username: "Zeta", rankDistance: 30, shared: 8, score: 45 },
-      { username: "Zoe", rankDistance: 40, shared: 9, score: 45 },
-      { username: "beto", rankDistance: 40, shared: 9, score: 45 },
-      { username: "alfa", rankDistance: 40, shared: 8, score: 45 },
+      { username: "Zeta", rankDistance: 900, shared: 8, score: 45 },
+      { username: "Zoe", rankDistance: 1200, shared: 9, score: 45 },
+      { username: "beto", rankDistance: 1200, shared: 9, score: 45 },
+      { username: "alfa", rankDistance: 1200, shared: 8, score: 45 },
     ]);
   });
 
@@ -784,36 +785,37 @@ describe("filtros y orden", () => {
 
   test("sin filtros = distancia 100 y horas 0: aparece quien está a 100 y sin horas (RF-11)", async () => {
     const ana = await sessionUser({ blocks: V8, accounts: { lol: { step: 0 } } });
-    await addPlayer("lejano", { accounts: { lol: { step: 30 } } }); // normalizado 100: d 100
+    await addPlayer("lejano", { accounts: { lol: { step: 30 } } }); // Challenger: d 2800 LP
     await addPlayer("cercano", { accounts: { lol: { step: 0 } } }); // d 0, 0 bloques
 
     // cercano: 55. lejano: R = 0 y H = 0 → 0.
     const expected: Row[] = [
       { username: "cercano", rankDistance: 0, shared: 0, score: 55 },
-      { username: "lejano", rankDistance: 100, shared: 0, score: 0 },
+      { username: "lejano", rankDistance: 2800, shared: 0, score: 0 },
     ];
     const plain = await get(ana, "?game=lol");
     const explicit = await get(ana, "?game=lol&maxRankDistance=100&minSharedHours=0");
     assert.deepStrictEqual(readRows(plain), expected);
     assert.deepStrictEqual(readRows(explicit), expected);
     assert.deepStrictEqual(explicit.body, plain.body);
-    assert.deepStrictEqual(await usernames(ana, "?game=lol&maxRankDistance=99"), ["cercano"]);
+    assert.deepStrictEqual(await usernames(ana, "?game=lol&maxRankDistance=27"), ["cercano"]);
   });
 
   test("distancia máxima: se conserva quien está justo en el límite (RF-7)", async () => {
     const ana = await sessionUser({ accounts: { lol: { step: 15 } } });
-    await addPlayer("cero", { accounts: { lol: { step: 15, points: 55 } } }); // d 0 → 55
-    await addPlayer("diez", { accounts: { lol: { step: 18 } } }); // d 10 → 33
-    await addPlayer("cuarenta", { accounts: { lol: { step: 27 } } }); // d 40 → 0
+    await addPlayer("cero", { accounts: { lol: { step: 15, points: 55 } } }); // d 15 LP → 54
+    await addPlayer("diez", { accounts: { lol: { step: 18 } } }); // d 300 LP → 33
+    await addPlayer("cuarenta", { accounts: { lol: { step: 27 } } }); // d 1200 LP → 0
 
     const cases: [string, string[]][] = [
-      ["0", ["cero"]],
-      ["9", ["cero"]],
-      ["10", ["cero", "diez"]],
-      ["39", ["cero", "diez"]],
-      ["40", ["cero", "diez", "cuarenta"]],
+      ["0", []],
+      ["1", ["cero"]],
+      ["2", ["cero"]],
+      ["3", ["cero", "diez"]],
+      ["11", ["cero", "diez"]],
+      ["12", ["cero", "diez", "cuarenta"]],
       ["100", ["cero", "diez", "cuarenta"]],
-      ["007", ["cero"]],
+      ["007", ["cero", "diez"]],
     ];
     for (const [max, expected] of cases) {
       assert.deepStrictEqual(await usernames(ana, `?game=lol&maxRankDistance=${max}`), expected, `máximo ${max}`);
@@ -907,14 +909,14 @@ describe("filtros y orden", () => {
   test("usuario de la sesión sin disponibilidad: todos con 0 bloques (casos límite)", async () => {
     const ana = await sessionUser({ accounts: { lol: { step: 15 } } });
     await addPlayer("igual", { blocks: V8, accounts: { lol: { step: 15 } } }); // d 0
-    await addPlayer("cerca", { blocks: V8, accounts: { lol: { step: 18 } } }); // d 10
-    await addPlayer("lejos", { blocks: V8, accounts: { lol: { step: 27 } } }); // d 40
+    await addPlayer("cerca", { blocks: V8, accounts: { lol: { step: 18 } } }); // d 300 LP
+    await addPlayer("lejos", { blocks: V8, accounts: { lol: { step: 27 } } }); // d 1200 LP
 
     // 0,55·R: 55, 0,55·60 = 33 y 0.
     assert.deepStrictEqual(readRows(await get(ana, "?game=lol")), [
       { username: "igual", rankDistance: 0, shared: 0, score: 55 },
-      { username: "cerca", rankDistance: 10, shared: 0, score: 33 },
-      { username: "lejos", rankDistance: 40, shared: 0, score: 0 },
+      { username: "cerca", rankDistance: 300, shared: 0, score: 33 },
+      { username: "lejos", rankDistance: 1200, shared: 0, score: 0 },
     ]);
     const response = await get(ana, "?game=lol&minSharedHours=1");
     assert.strictEqual(response.status, 200);
@@ -923,13 +925,13 @@ describe("filtros y orden", () => {
 
   test("R6 calcula distancia, filtro y puntaje igual que LoL y CS2 (caso límite de R6)", async () => {
     // Con 4 bloques en común (H = 50):
-    //  - LoL: pasos 15 (50) y 21 (70): d 20 → 0,55·20 + 22,5 = 33,5 → 34.
+    //  - LoL: pasos 15 y 21: d 600 LP (6 divisiones) → 0,55·20 + 22,5 = 33,5 → 34.
     //  - R6: pasos 14 (40) y 21 (60): d 20 → 34.
     //  - CS2: pasos 3 (50) y 4 (67): d 17 → 0,55·32 + 22,5 = 40,1 → 40.
     const table = [
-      { gameId: "lol", viewerStep: 15, candidateStep: 21, distance: 20, score: 34 },
-      { gameId: "r6", viewerStep: 14, candidateStep: 21, distance: 20, score: 34 },
-      { gameId: "cs2", viewerStep: 3, candidateStep: 4, distance: 17, score: 40 },
+      { gameId: "lol", viewerStep: 15, candidateStep: 21, distance: 600, max: 6, score: 34 },
+      { gameId: "r6", viewerStep: 14, candidateStep: 21, distance: 20, max: 20, score: 34 },
+      { gameId: "cs2", viewerStep: 3, candidateStep: 4, distance: 17, max: 17, score: 40 },
     ] as const;
     const ana = await sessionUser({
       blocks: V8,
@@ -940,24 +942,25 @@ describe("filtros y orden", () => {
       accounts: { lol: { step: 21 }, r6: { step: 21 }, cs2: { step: 4 } },
     });
 
-    for (const { gameId, distance, score } of table) {
+    for (const { gameId, distance, max, score } of table) {
       assert.deepStrictEqual(
         readRows(await get(ana, `?game=${gameId}`)),
         [{ username: "dupla", rankDistance: distance, shared: 4, score }],
         gameId,
       );
-      assert.deepStrictEqual(await usernames(ana, `?game=${gameId}&maxRankDistance=${distance}`), ["dupla"], gameId);
-      assert.deepStrictEqual(await usernames(ana, `?game=${gameId}&maxRankDistance=${distance - 1}`), [], gameId);
+      assert.deepStrictEqual(await usernames(ana, `?game=${gameId}&maxRankDistance=${max}`), ["dupla"], gameId);
+      assert.deepStrictEqual(await usernames(ana, `?game=${gameId}&maxRankDistance=${max - 1}`), [], gameId);
     }
   });
 
-  test("mismo escalón con distintos puntos → distancia 0, en los tres juegos (DP-26)", async () => {
+  test("mismo escalón con distintos puntos: 0 en R6 y CS2 (DP-26); en LoL cuentan los LP (spec 024)", async () => {
     // El siguiente escalón: LoL 16 → 53 (d 3), R6 15 → 43 (d 3), CS2 4 → 67 (d 17).
     // Sin bloques: mismo escalón → 55; d 3 → R = 88 → 48,4 → 48; d 17 → R = 32 → 17,6 → 18.
+    // LoL: d 80 LP → 49; el siguiente escalón, d 130 LP → 45.
     const table = [
-      { gameId: "lol", step: 15, next: 16, low: 10, high: 90, nextDistance: 3, nextScore: 48 },
-      { gameId: "r6", step: 14, next: 15, low: 2410, high: 2490, nextDistance: 3, nextScore: 48 },
-      { gameId: "cs2", step: 3, next: 4, low: 15100, high: 19900, nextDistance: 17, nextScore: 18 },
+      { gameId: "lol", same: 80, sameScore: 49, sameMax: 1, nextDistance: 130, nextScore: 45 },
+      { gameId: "r6", same: 0, sameScore: 55, sameMax: 0, nextDistance: 3, nextScore: 48 },
+      { gameId: "cs2", same: 0, sameScore: 55, sameMax: 0, nextDistance: 17, nextScore: 18 },
     ] as const;
     const ana = await sessionUser({
       accounts: {
@@ -977,16 +980,16 @@ describe("filtros y orden", () => {
       accounts: { lol: { step: 16 }, r6: { step: 15 }, cs2: { step: 4 } },
     });
 
-    for (const { gameId, nextDistance, nextScore } of table) {
+    for (const { gameId, same, sameScore, sameMax, nextDistance, nextScore } of table) {
       assert.deepStrictEqual(
         readRows(await get(ana, `?game=${gameId}`)),
         [
-          { username: "mismo", rankDistance: 0, shared: 0, score: 55 },
+          { username: "mismo", rankDistance: same, shared: 0, score: sameScore },
           { username: "siguiente", rankDistance: nextDistance, shared: 0, score: nextScore },
         ],
         gameId,
       );
-      assert.deepStrictEqual(await usernames(ana, `?game=${gameId}&maxRankDistance=0`), ["mismo"], gameId);
+      assert.deepStrictEqual(await usernames(ana, `?game=${gameId}&maxRankDistance=${sameMax}`), ["mismo"], gameId);
     }
   });
 

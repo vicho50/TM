@@ -25,7 +25,13 @@ export function RankScale({ gameId, history, current }: RankScaleProps) {
   const game = getGame(gameId);
   const first = history[0] ?? current;
   // Diferencia desde la primera lectura (RF-14), sin tendencia: `null` si no hay historial.
-  const delta = rankGainSinceFirst({ currentRank: current, rankHistory: history });
+  const delta = rankGainSinceFirst({ currentRank: current, rankHistory: history }, gameId);
+  // Spec 024 (RF-5): en LoL no se nombra la escala 0 a 100.
+  const lol = gameId === 'lol';
+  const place = lol
+    ? `${current.tier}${current.division ? ` ${current.division}` : ''}, ${current.points} LP en la escala de ${game.name}`
+    : `${current.tier} en la escala de ${game.name}: ${current.normalized} de 100`;
+  const unit = lol ? 'LP' : 'puntos';
   // Cada tier es una marca real: su posición es la de su primer escalón en la escala (RF-12).
   const tierTicks = game.tiers.map((tier) => ({
     tier,
@@ -44,10 +50,8 @@ export function RankScale({ gameId, history, current }: RankScaleProps) {
         role="img"
         aria-label={
           delta === null
-            ? `${current.tier} en la escala de ${game.name}: ${current.normalized} de 100.`
-            : `${current.tier} en la escala de ${game.name}: ${current.normalized} de 100, ${
-                delta >= 0 ? 'subió' : 'bajó'
-              } ${Math.abs(delta)} puntos desde la primera lectura.`
+            ? `${place}.`
+            : `${place}, ${delta >= 0 ? 'subió' : 'bajó'} ${Math.abs(delta)} ${unit} desde la primera lectura.`
         }
       >
         {tierTicks.map(({ tier, position }) => (
@@ -99,7 +103,7 @@ export function RankScale({ gameId, history, current }: RankScaleProps) {
         <span className="label">{game.tiers[0]}</span>
         {/* Texto único de perfil y ficha (spec 008, RF-4, RF-17; P41, P62). */}
         <span className="rank-scale__delta num" data-up={(delta !== null && delta >= 0) || undefined}>
-          {formatRankGain(delta)}
+          {formatRankGain(delta, gameId)}
         </span>
         <span className="label">{game.tiers[game.tiers.length - 1]}</span>
       </div>

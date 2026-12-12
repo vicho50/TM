@@ -86,7 +86,7 @@ describe("User: serialización (RNF-4)", () => {
     const user = newUser();
     user.set("createdAt", new Date("2026-01-02T03:04:05.000Z"));
     const json = toOwnUserJson(user);
-    assert.deepStrictEqual(Object.keys(json).sort(), [...PUBLIC_KEYS, "email"].sort());
+    assert.deepStrictEqual(Object.keys(json).sort(), [...PUBLIC_KEYS, "email", "emailVerified"].sort());
     assert.strictEqual(json.email, "ana@example.com");
     assert.ok(!("passwordHash" in json));
     assert.ok(!("usernameKey" in json));
@@ -112,7 +112,7 @@ describe("User: disponibilidad dentro del documento (003: RF-4, RF-12, RNF-2)", 
     user.set("availability", ["2-20"]);
     const json: Record<string, unknown> = user.toJSON();
     assert.deepStrictEqual(Object.keys(json).sort(), PUBLIC_KEYS);
-    assert.deepStrictEqual(Object.keys(toOwnUserJson(user)).sort(), [...PUBLIC_KEYS, "email"].sort());
+    assert.deepStrictEqual(Object.keys(toOwnUserJson(user)).sort(), [...PUBLIC_KEYS, "email", "emailVerified"].sort());
     assert.ok(!JSON.stringify(user).includes("availability"));
     assert.ok(!JSON.stringify(user).includes("2-20"));
   });

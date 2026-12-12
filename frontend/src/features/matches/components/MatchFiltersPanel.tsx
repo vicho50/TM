@@ -1,4 +1,4 @@
-import type { MatchFilters } from '@/domain/types';
+import type { GameId, MatchFilters } from '@/domain/types';
 import { AppButton } from '@/shared/components/AppButton';
 import { SearchField } from '@/shared/components/SearchField';
 import { SliderField } from '@/shared/components/SliderField';
@@ -7,6 +7,8 @@ import { CountUp } from '@/shared/motion/CountUp';
 import './matchFilters.css';
 
 interface MatchFiltersPanelProps {
+  /** En LoL la diferencia máxima se elige en divisiones (spec 024, RF-4). */
+  gameId: GameId;
   filters: MatchFilters;
   onChange: (filters: MatchFilters) => void;
   resultCount: number;
@@ -17,12 +19,14 @@ interface MatchFiltersPanelProps {
 
 /** Casillas del formulario de búsqueda. Se aplican sin recargar la página. */
 export function MatchFiltersPanel({
+  gameId,
   filters,
   onChange,
   resultCount,
   onReset,
   disabled = false,
 }: MatchFiltersPanelProps) {
+  const lol = gameId === 'lol';
   const patch = (changes: Partial<MatchFilters>) => onChange({ ...filters, ...changes });
 
   return (
@@ -47,14 +51,18 @@ export function MatchFiltersPanel({
 
         <SliderField
           label="Diferencia máxima de rango"
-          unit="pts"
-          min={0}
-          max={50}
-          step={5}
+          unit={lol ? 'div.' : 'pts'}
+          min={lol ? 1 : 0}
+          max={lol ? 30 : 50}
+          step={lol ? 1 : 5}
           value={filters.maxRankDistance}
           disabled={disabled}
           onChange={(value) => patch({ maxRankDistance: value })}
-          hint="Sobre la escala normalizada 0-100 que permite comparar juegos con escalas distintas."
+          hint={
+            lol
+              ? 'Cada división son 100 LP; desde Master cuentan los LP.'
+              : 'Sobre la escala normalizada 0-100 que permite comparar juegos con escalas distintas.'
+          }
         />
 
         <SliderField

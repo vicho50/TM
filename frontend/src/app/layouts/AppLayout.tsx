@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useOutlet } from 'react-router-dom';
 import { env } from '@/config/env';
 import { useAuth } from '@/features/auth/useAuth';
+import { VerifyEmailNotice } from '@/features/recovery/components/VerifyEmailNotice';
 import { AppButton } from '@/shared/components/AppButton';
 import { BrandMark } from '@/shared/components/BrandMark';
 import { DemoTag } from '@/shared/components/DemoTag';
@@ -198,6 +199,7 @@ export function AppLayout() {
       </AnimatePresence>
 
       <main id="contenido" className="shell__main">
+        <VerifyEmailNotice />
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={location.pathname}

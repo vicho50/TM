@@ -6,27 +6,44 @@
 // - Los atributos de la cookie salen siempre de `sessionCookieOptions` (D8), así el borrado
 //   coincide con la emisión y `Secure` solo aparece en producción (RNF-2).
 import { Router } from "express";
+import { accountRecoveredMail } from "../domain/mailMessages.ts";
 import { User, toOwnUserJson } from "../models/user.ts";
-import { MESSAGES, validateLogin } from "../services/credentials.ts";
-import { verifyPassword } from "../services/passwords.ts";
+import { MESSAGES, readField, validateLogin, validateRecovery } from "../services/credentials.ts";
+import { sendVerification } from "../services/emailDelivery.ts";
+import { deleteTokens, isDuplicateKeyError } from "../services/emailTokens.ts";
+import { sendInBackground } from "../services/mailer.ts";
+import { checkSecondFactor, factorFailure, failAttempt, reserveAttempt } from "../services/mfa.ts";
+import { hashBackupCode } from "../services/mfaSecrets.ts";
+import { hashPassword, verifyPassword } from "../services/passwords.ts";
+import { issueSession } from "../services/sessionIssue.ts";
 import {
-  CSRF_HEADER,
   SESSION_COOKIE,
   SESSION_MESSAGES,
-  createCsrfToken,
+  checkMfaChallenge,
   sessionCookieOptions,
-  signSessionToken,
+  signMfaChallenge,
 } from "../services/sessionToken.ts";
+import { clock } from "../utils/clock.ts";
 import type { NodeEnv } from "../utils/config.ts";
+import { logger } from "../utils/logger.ts";
 import { createWithUser } from "../utils/middleware.ts";
+import type { MailIntegration } from "./email.ts";
+
+export const ACCESS_MESSAGES = {
+  restartLogin: "vuelve a escribir tu correo y contraseña",
+  // RNF-3: el mismo texto exista o no la cuenta, tenga o no segundo factor y falle lo que falle.
+  recoveryDenied: "los datos no permiten recuperar la cuenta",
+  recovered: "tu cuenta se recuperó: entra con el correo y la contraseña nuevos",
+} as const;
 
 export interface AuthRouterOptions {
   jwtSecret: string;
   nodeEnv: NodeEnv;
   now: () => number; // segundos Unix
+  mail?: MailIntegration | undefined;
 }
 
-export function createAuthRouter({ jwtSecret, nodeEnv, now }: AuthRouterOptions): Router {
+export function createAuthRouter({ jwtSecret, nodeEnv, now, mail }: AuthRouterOptions): Router {
   const router = Router();
   const cookieOptions = sessionCookieOptions(nodeEnv);
   const withUser = createWithUser({ jwtSecret, now });
@@ -49,12 +66,104 @@ export function createAuthRouter({ jwtSecret, nodeEnv, now }: AuthRouterOptions)
       return;
     }
 
+    // Spec 022, RF-3: con segundo factor no se abre sesión todavía.
+    if (user.mfaEnabled === true) {
+      const challenge = signMfaChallenge(user.id, user.sessionVersion ?? 0, jwtSecret, now());
+      response.status(200).json({ mfaRequired: true, challenge });
+      return;
+    }
+
     // RF-8, RF-25: credencial y comprobante nuevos en cada inicio; reemplazan los anteriores.
-    const csrf = createCsrfToken();
-    const token = signSessionToken({ id: user.id, username: user.username, csrf }, jwtSecret, now());
-    response.cookie(SESSION_COOKIE, token, cookieOptions);
-    response.setHeader(CSRF_HEADER, csrf);
+    // Spec 021, RF-11: la versión sale del mismo documento que el hash comprobado.
+    issueSession(response, user, { jwtSecret, nodeEnv, nowSeconds: now() });
     response.status(200).json(toOwnUserJson(user)); // sin hash, credencial ni comprobante (RNF-4)
+  });
+
+  // Spec 022, RF-3 a RF-5: segundo paso del inicio de sesión.
+  router.post("/mfa", async (request, response) => {
+    const challenge = checkMfaChallenge(readField(request.body, "challenge"), jwtSecret, now());
+    const user = challenge === null ? null : await User.findById(challenge.userId);
+    if (
+      challenge === null ||
+      user === null ||
+      user.mfaEnabled !== true ||
+      (user.sessionVersion ?? 0) !== challenge.sessionVersion
+    ) {
+      response.status(401).json({ error: ACCESS_MESSAGES.restartLogin });
+      return;
+    }
+    const code = readField(request.body, "code");
+    const mailer = mail?.mailer;
+    const result = await checkSecondFactor({ userId: user.id, code, jwtSecret, now: clock.now(), mailer });
+    if (result !== "ok") {
+      const failure = factorFailure(result);
+      response.status(failure.status).json({ error: failure.error });
+      return;
+    }
+    issueSession(response, user, { jwtSecret, nodeEnv, nowSeconds: now() });
+    response.status(200).json(toOwnUserJson(user));
+  });
+
+  // Spec 022, RF-12, RF-13: sin correo ni contraseña, con un código de respaldo. No abre sesión.
+  router.post("/recover", async (request, response) => {
+    const validation = validateRecovery(request.body);
+    if (!validation.ok) {
+      response.status(400).json({ error: validation.error });
+      return;
+    }
+    const { email, code, newEmail, password } = validation.value;
+    const deny = (): void => {
+      response.status(400).json({ error: ACCESS_MESSAGES.recoveryDenied });
+    };
+    const taken = (): void => {
+      response.status(400).json({ error: MESSAGES.emailTaken });
+    };
+
+    const user = await User.findOne({ email });
+    if (user === null || user.mfaEnabled !== true) return deny();
+    const instant = clock.now();
+    const attempt = await reserveAttempt(user.id, "recovery", instant);
+    if (attempt === null) return deny();
+    const hash = hashBackupCode(code);
+    if (user.mfaBackupCodes?.includes(hash) !== true) {
+      await failAttempt(user.id, "recovery", attempt, instant);
+      return deny();
+    }
+    const changesEmail = newEmail !== user.email;
+    // Antes de gastar el código: un correo ocupado no debe costar uno.
+    if (changesEmail && (await User.exists({ email: newEmail })) !== null) return taken();
+
+    const passwordHash = await hashPassword(password);
+    let updated;
+    try {
+      updated = await User.findOneAndUpdate(
+        { _id: user._id, mfaBackupCodes: hash },
+        {
+          $set: {
+            email: newEmail,
+            passwordHash,
+            recoveryFailures: 0,
+            recoveryLockedUntil: null,
+            ...(changesEmail ? { emailVerifiedAt: null } : {}),
+          },
+          $pull: { mfaBackupCodes: hash },
+          $inc: { sessionVersion: 1 },
+        },
+        { returnDocument: "after" },
+      );
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error;
+      return taken();
+    }
+    if (updated === null) return deny(); // otro uso del mismo código ganó
+
+    await deleteTokens(updated.id); // los enlaces enviados al correo anterior dejan de servir
+    if (mail !== undefined) {
+      const content = accountRecoveredMail(updated.mfaBackupCodes?.length ?? 0);
+      sendInBackground(mail.mailer, { to: user.email, ...content }, logger);
+      if (changesEmail) await sendVerification(mail, { id: updated.id, email: updated.email });
+    }
+    response.status(200).json({ message: ACCESS_MESSAGES.recovered });
   });
 
   // RF-13: datos propios tal como están guardados ahora; la identidad sale solo de la

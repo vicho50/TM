@@ -113,7 +113,7 @@ function DistanceBody({
     case 'value':
       return (
         <p className="player-distance__value">
-          <strong className="num">{rankDistanceText(view.points)}</strong>
+          <strong className="num">{rankDistanceText(view.gameId, view.points, view.lpOnly)}</strong>
           {/* Con un rango de Leetify la cifra no se muestra (`leetifyHidden`, RF-25): aquí el origen nunca es Leetify. */}
           <OriginTag origin={view.origin} />
         </p>

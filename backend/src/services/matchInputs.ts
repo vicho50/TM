@@ -12,6 +12,7 @@ import type { GameId } from "../domain/games.ts";
 import { GameAccount, toGameAccountJson } from "../models/gameAccount.ts";
 import type { GameAccountJson } from "../models/gameAccount.ts";
 import { User } from "../models/user.ts";
+import { presentAccounts } from "./friendships.ts";
 
 export type { GameAccountJson };
 
@@ -92,6 +93,7 @@ export async function loadMatchInputs(userId: string, gameId: GameId): Promise<M
   return {
     kind: "ok",
     viewer: { userId, account: toGameAccountJson(own), blocks: viewer.availability },
-    candidates: assembleCandidates(accounts.map(toGameAccountJson), ownersById),
+    // Spec 026 (RNF-1): las cuentas «solo amigos» llegan sin estadísticas a quien no lo es.
+    candidates: assembleCandidates(await presentAccounts(accounts.map(toGameAccountJson), userId), ownersById),
   };
 }
