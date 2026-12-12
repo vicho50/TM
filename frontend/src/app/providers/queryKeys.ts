@@ -11,6 +11,8 @@ import type { GameId, MatchFilters } from '@/domain/types';
 export type QueryUserId = string | null;
 
 export const queryKeys = {
+  /** ¿Puede la instancia enviar correos? (spec 021, RF-13). No depende del usuario. */
+  emailStatus: ['email', 'status'] as const,
   accounts: (userId: QueryUserId) => ['u', userId, 'profile', 'accounts'] as const,
   /** ¿Tiene la instancia Steam configurado? (spec 013, RF-22). */
   steamStatus: (userId: QueryUserId) => ['u', userId, 'steam', 'status'] as const,

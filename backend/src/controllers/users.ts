@@ -42,6 +42,9 @@ import { ACCOUNT_ERRORS } from "../domain/accountRules.ts";
 import { recentMatches, soloWinRate, trend, winRate } from "../domain/accountState.ts";
 import type { AccountMatch } from "../domain/accountState.ts";
 import { isGameId } from "../domain/games.ts";
+import { sendVerification } from "../services/emailDelivery.ts";
+import { deleteTokens } from "../services/emailTokens.ts";
+import type { MailIntegration } from "./email.ts";
 import { LEETIFY_MATCH_ERRORS } from "../domain/leetify.ts";
 import { blockOrigins } from "../domain/sources.ts";
 import type { LeetifyClient } from "../services/leetifyClient.ts";
@@ -64,6 +67,8 @@ export interface UsersRouterOptions {
   leetify?: LeetifyClient | undefined;
   /** Plazo de la lectura de partidas; por defecto 8 s (spec 015, RNF-4). */
   leetifyTimeoutMs?: number | undefined;
+  /** Spec 021: envío de correo. Sin él, el registro no envía nada (RF-13). */
+  mail?: MailIntegration | undefined;
 }
 
 type DuplicateMessage = typeof MESSAGES.emailTaken | typeof MESSAGES.usernameTaken;
@@ -129,6 +134,7 @@ export function createUsersRouter({
   now,
   leetify,
   leetifyTimeoutMs = SOURCE_TIMEOUT_MS,
+  mail,
 }: UsersRouterOptions): Router {
   const router = Router();
   const cookieOptions = sessionCookieOptions(nodeEnv);
@@ -164,6 +170,9 @@ export function createUsersRouter({
       }
       throw error; // → errorHandler (500 genérico)
     }
+
+    // Spec 021, RF-1: el correo de verificación. Nunca cambia la respuesta del registro.
+    if (mail !== undefined) await sendVerification(mail, { id: user._id.toString(), email: user.email });
 
     response.status(201).json(toOwnUserJson(user)); // sin Set-Cookie ni X-CSRF-Token (RF-20)
   });
@@ -274,6 +283,9 @@ export function createUsersRouter({
     // Va tras C5 y fuera del `finally`, igual que C4 y C5. Si lanzara, los desafíos residuales
     // son inservibles (`withUser` responde 401) y el índice TTL en `deleteAt` los borra (RF-28).
     await RiotChallenge.deleteMany({ user: sessionUserId });
+    // Spec 021: C7 borra los enlaces de correo pendientes. Si lanzara, son inservibles (consumirlos
+    // exige que el usuario exista) y el índice TTL los borra.
+    await deleteTokens(sessionUserId);
     // La cookie solo se borra si terminaron C1, C2, C3, C4, C5 y C6: tras un 500 en C1 o C2 la
     // sesión sigue sirviendo para repetir la eliminación mientras el usuario exista.
     response.clearCookie(SESSION_COOKIE, cookieOptions); // mismos atributos que la emisión

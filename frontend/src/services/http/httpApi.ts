@@ -76,6 +76,37 @@ export const httpApi: ApiContract = {
     },
   },
 
+  email: {
+    status: () => request<{ available: boolean }>('/email', { protectedCall: false }),
+    async resendVerification(): Promise<void> {
+      await request<unknown>('/email/verification', { method: 'POST' });
+    },
+    async confirm(token: string): Promise<void> {
+      await request<unknown>('/email/verification/confirm', {
+        method: 'POST',
+        body: { token },
+        protectedCall: false,
+      });
+    },
+  },
+
+  password: {
+    async forgot(email: string): Promise<void> {
+      await request<unknown>('/password/forgot', {
+        method: 'POST',
+        body: { email },
+        protectedCall: false,
+      });
+    },
+    async reset(token: string, password: string): Promise<void> {
+      await request<unknown>('/password/reset', {
+        method: 'POST',
+        body: { token, password },
+        protectedCall: false,
+      });
+    },
+  },
+
   profile: {
     updateProfile: (payload: UpdateProfilePayload) =>
       request<User>('/users/me', { method: 'PATCH', body: payload }),

@@ -16,7 +16,7 @@ import type { SignedUp } from "./helpers.ts";
 const app = await authApp();
 
 const PUBLIC_KEYS = ["avatarColor", "bio", "createdAt", "displayName", "id", "timezone", "username"];
-const OWN_KEYS = [...PUBLIC_KEYS, "email"].sort();
+const OWN_KEYS = [...PUBLIC_KEYS, "email", "emailVerified"].sort();
 
 const ANA = { email: "ana@example.com", username: "Ana" } as const;
 const BETO = { email: "beto@example.com", username: "Beto" } as const;

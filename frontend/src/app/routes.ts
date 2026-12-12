@@ -21,6 +21,13 @@ export const ROUTES = {
   steamReturn: '/verificar/steam',
   /** Verificación de cuenta de LoL con Riot Games (spec 014, O-2, RF-2, RF-45, RF-46). */
   riotVerify: '/verificar/riot',
+  /**
+   * Spec 021: pantallas de los correos. Sirven con o sin sesión, así que van fuera de las dos
+   * guardas; las dos con token son las direcciones que arma el servidor.
+   */
+  verifyEmail: '/verificar/correo',
+  forgotPassword: '/recuperar',
+  resetPassword: '/restablecer',
 } as const;
 
 export type RoutePath = (typeof ROUTES)[keyof typeof ROUTES];

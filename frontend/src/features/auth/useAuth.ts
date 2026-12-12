@@ -1,5 +1,6 @@
 import { useShallow } from 'zustand/react/shallow';
 import type { Credentials, RegisterPayload, User } from '@/domain/types';
+import type { LoginNotice } from '@/shared/utils/copy';
 import { useAuthStore } from './authStore';
 import type { SessionStatus } from './createAuthStore';
 
@@ -13,6 +14,7 @@ export interface AuthValue {
   login: (credentials: Credentials, redirectTo: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
   logout: () => Promise<void>;
+  endSession: (notice: LoginNotice) => Promise<void>;
   setUser: (user: User) => void;
 }
 
@@ -30,6 +32,7 @@ export function useAuth(): AuthValue {
       login: s.login,
       register: s.register,
       logout: s.logout,
+      endSession: s.endSession,
       setUser: s.setUser,
     })),
   );

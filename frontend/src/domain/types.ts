@@ -34,6 +34,8 @@ export interface PublicUser {
 /** El usuario de la sesión: lo público más su correo. */
 export interface User extends PublicUser {
   email: string;
+  /** Spec 021: `true` tras abrir el enlace enviado a ese correo. */
+  emailVerified: boolean;
 }
 
 /** Fotografía del rango de una cuenta en un instante dado. */

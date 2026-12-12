@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
 import { COLLECTION_PREFIX } from "../../src/models/collections.ts";
+import { EmailToken } from "../../src/models/emailToken.ts";
 import { GameAccount } from "../../src/models/gameAccount.ts";
 import { PlaySession } from "../../src/models/playSession.ts";
 import { RiotChallenge } from "../../src/models/riotChallenge.ts";
@@ -18,6 +19,7 @@ describe("nombres de colección (spec 010, RF-6)", () => {
     assert.strictEqual(PlaySession.collection.collectionName, "tmu_playsessions");
     assert.strictEqual(SteamAttempt.collection.collectionName, "tmu_steamattempts");
     assert.strictEqual(RiotChallenge.collection.collectionName, "tmu_riotchallenges");
+    assert.strictEqual(EmailToken.collection.collectionName, "tmu_emailtokens");
   });
 
   test("ningún modelo registrado queda sin prefijo", () => {

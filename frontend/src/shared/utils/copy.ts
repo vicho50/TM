@@ -26,6 +26,7 @@ export const LOGIN_NOTICES = {
   expired: 'Tu sesión expiró. Vuelve a entrar.',
   otherTab: 'Se cerró o cambió la sesión en otra pestaña.',
   registered: 'Tu cuenta se creó; inicia sesión',
+  passwordChanged: 'Tu contraseña cambió. Entra con la nueva.',
 } as const;
 
 export type LoginNotice = keyof typeof LOGIN_NOTICES;

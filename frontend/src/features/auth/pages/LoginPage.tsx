@@ -1,9 +1,11 @@
+import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, ArrowRight, Info } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { queryKeys } from '@/app/providers/queryKeys';
 import { ROUTES } from '@/app/routes';
 import { env } from '@/config/env';
-import { isSessionCleared } from '@/services/api';
+import { api, isSessionCleared } from '@/services/api';
 import { DEMO_CREDENTIALS } from '@/services/mock/seed';
 import { AppButton } from '@/shared/components/AppButton';
 import { Icon } from '@/shared/components/Icon';
@@ -46,6 +48,8 @@ export default function LoginPage() {
   useDocumentTitle('Entrar');
 
   const { login } = useAuth();
+  // Spec 021, RF-13: sin envío de correos no se ofrece recuperar la contraseña.
+  const mail = useQuery({ queryKey: queryKeys.emailStatus, queryFn: () => api.email.status() });
   const location = useLocation();
   const { from, email, notice } = readNavigationState(location.state);
 
@@ -129,6 +133,12 @@ export default function LoginPage() {
           error={errors.password}
         />
       </div>
+
+      {mail.data?.available ? (
+        <p className="access__forgot">
+          <Link to={ROUTES.forgotPassword}>¿Olvidaste tu contraseña?</Link>
+        </p>
+      ) : null}
 
       <AppButton type="submit" tone="pen" block className="access__submit" disabled={submitting}>
         {submitting ? <Spinner /> : <Icon as={ArrowRight} size={15} />}

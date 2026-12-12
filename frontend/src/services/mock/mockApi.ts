@@ -690,6 +690,8 @@ function findSession(rawId: string): { session: PlaySession } | { denied: Reply 
 /* Implementación del contrato                                                 */
 /* -------------------------------------------------------------------------- */
 
+const EMAIL_UNAVAILABLE = 'el envío de correos no está disponible';
+
 export const mockApi: ApiContract = {
   auth: {
     async login({ email, password }: Credentials): Promise<User> {
@@ -742,6 +744,7 @@ export const mockApi: ApiContract = {
           bio: '',
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Santiago',
           createdAt: new Date().toISOString(),
+          emailVerified: false,
         };
 
         database.users.push(user);
@@ -772,6 +775,29 @@ export const mockApi: ApiContract = {
         persist();
         return reply(200, { message: 'sesión cerrada' });
       }, false);
+    },
+  },
+
+  // Spec 021, RF-13: el modo simulado no envía correos, así que no ofrece nada de esto.
+  email: {
+    async status() {
+      const { body } = await serve<{ available: boolean }>(() => reply(200, { available: false }), false);
+      return body;
+    },
+    async resendVerification() {
+      await serve<unknown>(() => fail(503, EMAIL_UNAVAILABLE), false);
+    },
+    async confirm() {
+      await serve<unknown>(() => fail(503, EMAIL_UNAVAILABLE), false);
+    },
+  },
+
+  password: {
+    async forgot() {
+      await serve<unknown>(() => fail(503, EMAIL_UNAVAILABLE), false);
+    },
+    async reset() {
+      await serve<unknown>(() => fail(503, EMAIL_UNAVAILABLE), false);
     },
   },
 

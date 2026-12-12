@@ -1,0 +1,28 @@
+# Spec 021: verificación de correo y recuperación de contraseña. En desarrollo sin SMTP_URL, los
+# enlaces (y sus tokens, lo que sigue a `#`) aparecen en el registro del servidor.
+@base = http://localhost:3001/api
+@email = ana@example.com
+@token = pegar-aqui-el-token
+
+### ¿Se pueden enviar correos?
+GET {{base}}/email
+
+### Pedir el enlace de recuperación
+POST {{base}}/password/forgot
+Content-Type: application/json
+
+{ "email": "{{email}}" }
+
+### Restablecer la contraseña
+POST {{base}}/password/reset
+Content-Type: application/json
+
+{ "token": "{{token}}", "password": "contraseña-nueva" }
+
+### Confirmar el correo
+POST {{base}}/email/verification/confirm
+Content-Type: application/json
+
+{ "token": "{{token}}" }
+
+# El reenvío exige sesión: cookie `token` y cabecera X-CSRF-Token (ver auth.rest).

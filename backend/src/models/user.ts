@@ -25,6 +25,10 @@ export interface UserFields {
   timezone: string;
   availability: string[];
   createdAt: Date;
+  /** Spec 021 (RF-2): cuándo se abrió un enlace de verificación; ausente o `null` = sin verificar. */
+  emailVerifiedAt?: Date | null;
+  /** Spec 021 (RF-11): sube al cambiar la contraseña y anula las credenciales anteriores. Ausente = 0. */
+  sessionVersion?: number;
 }
 
 export type UserDocument = HydratedDocument<UserFields>;
@@ -41,6 +45,7 @@ export interface PublicUserJson {
 
 export interface OwnUserJson extends PublicUserJson {
   email: string;
+  emailVerified: boolean;
 }
 
 // Lista blanca: un campo nuevo del esquema no se expone salvo que se añada aquí.
@@ -67,6 +72,8 @@ const UserSchema = new Schema<UserFields>(
     bio: { type: String, default: USER_DEFAULTS.bio },
     timezone: { type: String, default: USER_DEFAULTS.timezone },
     availability: { type: [String], default: [] },
+    emailVerifiedAt: { type: Date, default: null },
+    sessionVersion: { type: Number, default: 0 },
   },
   {
     timestamps: { createdAt: true, updatedAt: false },
@@ -78,5 +85,5 @@ export const User = model<UserFields>("User", UserSchema, COLLECTIONS.users);
 
 // Solo para responder al propio usuario (registro, inicio de sesión, sesión actual).
 export function toOwnUserJson(user: UserDocument): OwnUserJson {
-  return { ...toPublicUserJson(user), email: user.email };
+  return { ...toPublicUserJson(user), email: user.email, emailVerified: user.emailVerifiedAt != null };
 }

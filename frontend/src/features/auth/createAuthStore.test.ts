@@ -33,6 +33,7 @@ function user(id: string): User {
     timezone: 'America/Santiago',
     createdAt: '2026-01-01T00:00:00.000Z',
     email: `${id}@ejemplo.cl`,
+    emailVerified: true,
   };
 }
 
@@ -470,6 +471,19 @@ describe('RF-5: cierre de sesión', () => {
     expect(t.log.indexOf('clearCsrfIfOwn')).toBeLessThan(t.log.indexOf('announce:logout@anonymous'));
     expect(t.navigate).toHaveBeenCalledTimes(1);
     expect(t.navigate).toHaveBeenCalledWith(ROUTES.login, { replace: true });
+  });
+});
+
+describe('spec 021, RF-11: endSession', () => {
+  it('cierra como logout y deja el aviso en la navegación a login', async () => {
+    const t = await signedIn();
+    await t.state().endSession('passwordChanged');
+    expect(t.deps.api.logout).toHaveBeenCalledTimes(1);
+    expect(t.state().session.status).toBe('anonymous');
+    expect(t.navigate).toHaveBeenLastCalledWith('/login', {
+      replace: true,
+      state: { notice: 'passwordChanged' },
+    });
   });
 });
 
