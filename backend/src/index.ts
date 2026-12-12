@@ -10,6 +10,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app.ts";
+import { checkGames } from "./domain/gameCheck.ts";
+import { GAMES } from "./domain/games.ts";
 import { startServer } from "./server.ts";
 import { createCachedLeetifyClient } from "./services/leetifyCache.ts";
 import { createLeetifyClient } from "./services/leetifyClient.ts";
@@ -40,6 +42,12 @@ try {
   // sin ellas no hay integración y `/api/steam` o `/api/riot` responden que no están disponibles.
   // Spec 015 (D24, P15-9): Leetify funciona sin clave, así que su cliente se construye siempre.
   // Spec 021 (RF-13, RF-14): sin envío configurado no hay integración de correo.
+  // Spec 025 (RF-3): con una descripción de juego incompleta, el servidor no arranca.
+  const gameProblems = checkGames(GAMES);
+  if (gameProblems.length > 0) {
+    process.stderr.write(`descripciones de juego no válidas:\n${gameProblems.join("\n")}\n`);
+    process.exit(1);
+  }
   const { jwtSecret, nodeEnv, steam, riot, leetify, mail } = result.config;
   const app = createApp({
     jwtSecret,

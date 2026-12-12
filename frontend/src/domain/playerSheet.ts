@@ -7,8 +7,9 @@
 import { groupBlocks, intersectBlocks } from './availability';
 import type { BlockRange } from './availability';
 import { GAME_IDS } from './games';
-import { lolDistance, rankDistance } from './matching';
-import { isLolTop } from './rankScale';
+import { GAMES } from './games';
+import { pointsDistance, rankDistance } from './matching';
+import { isTopTier } from './rankScale';
 import { blockReason, buildProposal } from './proposal';
 import type { BlockReason, Proposal } from './proposal';
 import { premierStatusText, showsRankDistance } from './premierDisplay';
@@ -166,16 +167,16 @@ export function distanceView(input: {
   if (!showsRankDistance(own.origins.rank, origins.rank)) {
     return { kind: 'leetifyHidden', origin: origins.rank, handle };
   }
-  const lol = input.gameId === 'lol';
+  const inPoints = GAMES[input.gameId].scale.distance === 'points';
   const myRank = own.currentRank ?? {};
   const theirRank = theirs.value.currentRank ?? {};
   return {
     kind: 'value',
     gameId: input.gameId,
-    points: lol
-      ? lolDistance(myRank, theirRank)
+    points: inPoints
+      ? pointsDistance(input.gameId, myRank, theirRank)
       : rankDistance({ normalized: myNormalized }, { normalized: theirNormalized }),
-    lpOnly: lol && isLolTop(myRank) && isLolTop(theirRank),
+    lpOnly: inPoints && isTopTier(input.gameId, myRank) && isTopTier(input.gameId, theirRank),
     origin: origins.rank,
     handle,
   };

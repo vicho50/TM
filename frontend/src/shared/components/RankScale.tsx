@@ -27,11 +27,11 @@ export function RankScale({ gameId, history, current }: RankScaleProps) {
   // Diferencia desde la primera lectura (RF-14), sin tendencia: `null` si no hay historial.
   const delta = rankGainSinceFirst({ currentRank: current, rankHistory: history }, gameId);
   // Spec 024 (RF-5): en LoL no se nombra la escala 0 a 100.
-  const lol = gameId === 'lol';
-  const place = lol
-    ? `${current.tier}${current.division ? ` ${current.division}` : ''}, ${current.points} LP en la escala de ${game.name}`
+  const inPoints = game.scale.distance === 'points';
+  const place = inPoints
+    ? `${current.tier}${current.division ? ` ${current.division}` : ''}, ${current.points} ${game.pointsLabel} en la escala de ${game.name}`
     : `${current.tier} en la escala de ${game.name}: ${current.normalized} de 100`;
-  const unit = lol ? 'LP' : 'puntos';
+  const unit = inPoints ? game.pointsLabel : 'puntos';
   // Cada tier es una marca real: su posición es la de su primer escalón en la escala (RF-12).
   const tierTicks = game.tiers.map((tier) => ({
     tier,

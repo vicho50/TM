@@ -9,14 +9,11 @@ export interface RankStep {
   division?: string;
 }
 
-/** Cuántos de los primeros tiers de cada juego tienen divisiones (DP-26). */
-const TIERS_WITH_DIVISIONS: Readonly<Record<GameId, number>> = { lol: 7, r6: 7, cs2: 0 };
-
 function buildLadder(gameId: GameId): readonly RankStep[] {
   const { tiers, divisions } = GAMES[gameId];
   const steps: RankStep[] = [];
   tiers.forEach((tier, tierIndex) => {
-    if (tierIndex < TIERS_WITH_DIVISIONS[gameId]) {
+    if (tierIndex < GAMES[gameId].scale.tiersWithDivisions) {
       for (const division of divisions) steps.push({ tier, division });
     } else {
       steps.push({ tier });
@@ -25,15 +22,16 @@ function buildLadder(gameId: GameId): readonly RankStep[] {
   return steps;
 }
 
-const LADDERS: Readonly<Record<GameId, readonly RankStep[]>> = {
-  lol: buildLadder("lol"),
-  r6: buildLadder("r6"),
-  cs2: buildLadder("cs2"),
-};
+const LADDERS = new Map<GameId, readonly RankStep[]>();
 
 /** Escalones de menor a mayor: LoL 31, CS2 7, R6 36. */
 export function ladder(gameId: GameId): readonly RankStep[] {
-  return LADDERS[gameId];
+  let steps = LADDERS.get(gameId);
+  if (steps === undefined) {
+    steps = buildLadder(gameId);
+    LADDERS.set(gameId, steps);
+  }
+  return steps;
 }
 
 /**
@@ -42,16 +40,16 @@ export function ladder(gameId: GameId): readonly RankStep[] {
  * división se ignora (DP-26).
  */
 export function stepIndexOf(gameId: GameId, tier: string, division?: string): number | null {
-  const first = LADDERS[gameId].findIndex((step) => step.tier === tier);
+  const first = ladder(gameId).findIndex((step) => step.tier === tier);
   if (first < 0) return null;
-  const firstStep = LADDERS[gameId][first];
+  const firstStep = ladder(gameId)[first];
   if (firstStep?.division === undefined) return first;
   const offset = division === undefined ? -1 : GAMES[gameId].divisions.indexOf(division);
   return first + Math.max(0, offset);
 }
 
 function assertStep(gameId: GameId, stepIndex: number): void {
-  const size = LADDERS[gameId].length;
+  const size = ladder(gameId).length;
   if (!Number.isInteger(stepIndex) || stepIndex < 0 || stepIndex >= size) {
     throw new RangeError(`escalón fuera de la escala de ${gameId}: ${stepIndex}`);
   }
@@ -60,7 +58,7 @@ function assertStep(gameId: GameId, stepIndex: number): void {
 /** `round(paso * 100 / (tamaño − 1))`; el producto va antes de la división. */
 export function normalizeStep(gameId: GameId, stepIndex: number): number {
   assertStep(gameId, stepIndex);
-  return Math.round((stepIndex * 100) / (LADDERS[gameId].length - 1));
+  return Math.round((stepIndex * 100) / (ladder(gameId).length - 1));
 }
 
 /** Valor normalizado 0–100 de un tier y división; tier inexistente = 0. */
@@ -75,34 +73,26 @@ export function normalizeRank(gameId: GameId, tier: string, division?: string): 
  */
 export function pointsBand(gameId: GameId, stepIndex: number): { min: number; max: number } {
   assertStep(gameId, stepIndex);
-  const top = stepIndex === LADDERS[gameId].length - 1;
-  switch (gameId) {
-    case "lol":
-      return stepIndex < 28 ? { min: 0, max: 99 } : { min: 0, max: 999 };
-    case "cs2":
-      return top ? { min: 30000, max: 34999 } : { min: 5000 * stepIndex, max: 5000 * stepIndex + 4999 };
-    case "r6":
-      return top ? { min: 4500, max: 4999 } : { min: 1000 + 100 * stepIndex, max: 1000 + 100 * stepIndex + 99 };
-  }
+  return GAMES[gameId].scale.pointsBand(stepIndex, ladder(gameId).length);
 }
 
-/* Posición de LoL en LP (spec 024). De Iron IV a Diamond I cada división vale 100 LP; desde Master,
-   un solo tramo en el que los LP no tienen tope. */
+/* Posición en puntos (spec 024): cada división vale 100 y el tramo superior, sin tope. */
 
-const LOL_DIVISION_LP = 100;
+const DIVISION_POINTS = 100;
 
-/** Primer escalón sin divisiones de LoL (Master). */
-function lolTopStep(): number {
-  return ladder("lol").findIndex((step) => step.division === undefined);
+/** Primer escalón sin divisiones; sin ninguno, el total de escalones. */
+function topStep(gameId: GameId): number {
+  const index = ladder(gameId).findIndex((step) => step.division === undefined);
+  return index < 0 ? ladder(gameId).length : index;
 }
 
-/** `true` si el rango está en el tramo superior de LoL (Master, Grandmaster o Challenger). */
-export function isLolTop(rank: { tier?: string }): boolean {
-  return rank.tier !== undefined && (stepIndexOf("lol", rank.tier) ?? 0) >= lolTopStep();
+/** `true` si el rango está en el tramo superior, sin divisiones. */
+export function isTopTier(gameId: GameId, rank: { tier?: string }): boolean {
+  return rank.tier !== undefined && (stepIndexOf(gameId, rank.tier) ?? 0) >= topStep(gameId);
 }
 
-/** LP acumulados desde Iron IV; un tier desconocido cuenta como el más bajo. */
-export function lolPosition(rank: { tier?: string; division?: string; points?: number }): number {
-  const step = rank.tier === undefined ? 0 : (stepIndexOf("lol", rank.tier, rank.division) ?? 0);
-  return Math.min(step, lolTopStep()) * LOL_DIVISION_LP + Math.max(0, rank.points ?? 0);
+/** Puntos acumulados desde el primer escalón; un tier desconocido cuenta como el más bajo. */
+export function rankPosition(gameId: GameId, rank: { tier?: string; division?: string; points?: number }): number {
+  const step = rank.tier === undefined ? 0 : (stepIndexOf(gameId, rank.tier, rank.division) ?? 0);
+  return Math.min(step, topStep(gameId)) * DIVISION_POINTS + Math.max(0, rank.points ?? 0);
 }

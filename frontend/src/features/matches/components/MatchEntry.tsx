@@ -7,7 +7,7 @@ import { formatRange, groupBlocks } from '@/domain/availability';
 import { formatRank, getGame } from '@/domain/games';
 import { verifiedLabel } from '@/domain/origins';
 import { scoreLabel } from '@/domain/matching';
-import { isLolTop } from '@/domain/rankScale';
+import { isTopTier } from '@/domain/rankScale';
 import { isLeetifyRank, scoreOriginLabel, showsRankDistance } from '@/domain/premierDisplay';
 import { blockReason, buildProposal, type Proposal } from '@/domain/proposal';
 import type { MatchCandidate, Origin, RankSnapshot } from '@/domain/types';
@@ -122,7 +122,7 @@ export const MatchEntry = forwardRef<HTMLElement, MatchEntryProps>(function Matc
                 <span className="note note--faint num">{rankDistanceText(
                     candidate.gameId,
                     candidate.rankDistance,
-                    isLolTop(rank) && ownRank != null && isLolTop(ownRank),
+                    isTopTier(candidate.gameId, rank) && ownRank != null && isTopTier(candidate.gameId, ownRank),
                   )}</span>
               ) : null}
               {rankTag}

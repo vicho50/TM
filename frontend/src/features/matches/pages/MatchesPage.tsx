@@ -3,6 +3,7 @@ import { AnimatePresence } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ROUTES } from '@/app/routes';
+import { GAME_LIST } from '@/domain/games';
 import type { Proposal } from '@/domain/proposal';
 import type { GameId, MatchFilters, Origin } from '@/domain/types';
 import { useAccounts, useAvailability } from '@/features/profile/hooks';
@@ -21,8 +22,10 @@ import { MatchFiltersPanel } from '../components/MatchFiltersPanel';
 import { useMatches } from '../hooks';
 import './matchesPage.css';
 
-/** Diferencia máxima inicial: 7 divisiones en LoL (lo más cercano a los 25 puntos de antes). */
-const DEFAULT_DISTANCE: Record<GameId, number> = { lol: 7, r6: 25, cs2: 25 };
+/** Diferencia máxima inicial de cada juego, según su descripción. */
+const DEFAULT_DISTANCE = Object.fromEntries(
+  GAME_LIST.map((game) => [game.id, game.distanceFilter.initial]),
+) as Record<GameId, number>;
 
 const DEFAULT_FILTERS: Omit<MatchFilters, 'gameId' | 'maxRankDistance'> = {
   minSharedHours: 2,

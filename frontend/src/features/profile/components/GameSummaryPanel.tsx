@@ -1,5 +1,5 @@
 import { AlertCircle } from 'lucide-react';
-import { formatRank } from '@/domain/games';
+import { formatRank, getGame } from '@/domain/games';
 import { LEETIFY_NO_HISTORY_TEXT, isLeetifyRank } from '@/domain/premierDisplay';
 import { showsLeetifyMatches } from '@/domain/leetifyMatches';
 import { showModeTabs } from '@/domain/matchModes';
@@ -99,6 +99,9 @@ export function GameSummaryPanel({
     );
   }
 
+  // Spec 025 (RF-6): las secciones de un bloque que el juego no ofrece no se muestran.
+  const { offers } = getGame(summary.account.gameId);
+
   return (
     <div className="ficha__game">
       <div>
@@ -121,6 +124,7 @@ export function GameSummaryPanel({
           owner={owner}
         />
 
+        {offers.rankHistory ? (
         <div className="ficha__scale">
           {/* Con Leetify, ni lecturas que contar ni posición en la escala: solo el texto (RF-12, D31). */}
           {fromLeetify ? (
@@ -163,8 +167,10 @@ export function GameSummaryPanel({
             </>
           )}
         </div>
+        ) : null}
       </div>
 
+      {offers.matches ? (
       <div className="ficha__matches">
         <div className="line-between">
           <h3 className="sheet-title">{RECENT_MATCHES_TITLE}</h3>
@@ -204,6 +210,7 @@ export function GameSummaryPanel({
           />
         )}
       </div>
+      ) : null}
     </div>
   );
 }

@@ -41,7 +41,7 @@ import { USER_TARGET_MESSAGES, resolveUserTarget } from "../services/userTarget.
 import { ACCOUNT_ERRORS } from "../domain/accountRules.ts";
 import { recentMatches, soloWinRate, trend, winRate } from "../domain/accountState.ts";
 import type { AccountMatch } from "../domain/accountState.ts";
-import { isGameId } from "../domain/games.ts";
+import { GAMES, isGameId } from "../domain/games.ts";
 import { sendVerification } from "../services/emailDelivery.ts";
 import { deleteTokens } from "../services/emailTokens.ts";
 import type { MailIntegration } from "./email.ts";
@@ -113,6 +113,12 @@ function gameSummaryJson(account: GameAccountDocument) {
     };
   }
   const accountJson = toGameAccountJson(account);
+  // Spec 025 (RF-6): un juego sin partidas o sin historial no las entrega.
+  const { offers } = GAMES[account.gameId];
+  if (!offers.rankHistory) accountJson.rankHistory = [];
+  if (!offers.matches) {
+    return { account: accountJson, recentMatches: [], trend: 0 };
+  }
   const withModes = hasMatchModes(accountJson.origins.matches);
   const matches: AccountMatch[] = account.matches.map(
     ({ matchId, gameId, playedAt, result, summary, durationMinutes, mode, rankDelta }) => ({

@@ -2,7 +2,8 @@
 // Funciones puras.
 
 import { NO_DATA_TEXT } from '@/shared/utils/copy';
-import { lolPosition } from './rankScale';
+import { GAMES } from './games';
+import { rankPosition } from './rankScale';
 import type { GameId } from './types';
 
 interface ProgressRank {
@@ -27,8 +28,10 @@ export function rankGainSinceFirst(
 ): number | null {
   const first = account.rankHistory[0];
   if (account.currentRank === null || first === undefined) return null;
-  // Spec 024 (RF-2): en LoL la diferencia se mide en LP.
-  if (gameId === 'lol') return lolPosition(account.currentRank) - lolPosition(first);
+  // Spec 024 (RF-2): si el juego mide en puntos (LP en LoL), la diferencia va en ellos.
+  if (gameId !== undefined && GAMES[gameId].scale.distance === 'points') {
+    return rankPosition(gameId, account.currentRank) - rankPosition(gameId, first);
+  }
   return account.currentRank.normalized - first.normalized;
 }
 
@@ -40,7 +43,7 @@ export function rankGainSinceFirst(
  */
 export function formatRankGain(gain: number | null, gameId?: GameId): string {
   if (gain === null) return NO_DATA_TEXT;
-  const unit = gameId === 'lol' ? 'LP' : 'pts';
+  const unit = gameId !== undefined && GAMES[gameId].scale.distance === 'points' ? GAMES[gameId].pointsLabel : 'pts';
   if (gain >= 0) return `▲ +${gain} ${unit} desde la primera lectura`;
   return `▼ \u2212${Math.abs(gain)} ${unit} desde la primera lectura`;
 }

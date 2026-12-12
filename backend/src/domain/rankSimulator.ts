@@ -2,7 +2,8 @@
 // plan, sección 4). Todo depende solo de (juego, identificador canónico, número de lectura);
 // el instante llega como parámetro y solo fija las fechas. Sin reloj, azar, Express ni Mongoose.
 // Spec 012 (RF-1, RF-2): la lectura ya no decide la marca de verificada; solo la fija una verificación real.
-import type { GameId } from "./games.ts";
+import { GAMES } from "./games.ts";
+import type { Dice, GameId } from "./games.ts";
 import { ladder, normalizeStep, pointsBand } from "./rankScale.ts";
 
 export interface SimulatedMatch {
@@ -95,45 +96,6 @@ export function stepAt(gameId: GameId, canonical: string, readingNumber: number)
   return step;
 }
 
-const DURATION: Readonly<Record<GameId, { min: number; max: number }>> = {
-  lol: { min: 20, max: 45 },
-  r6: { min: 15, max: 40 },
-  cs2: { min: 25, max: 50 },
-};
-
-const DELTA: Readonly<Record<GameId, { min: number; max: number }>> = {
-  lol: { min: 12, max: 25 },
-  r6: { min: 15, max: 35 },
-  cs2: { min: 50, max: 300 },
-};
-
-const CHAMPIONS = ["Ahri", "Jinx", "Thresh", "Lee Sin", "Lux", "Ezreal", "Leona", "Yasuo"] as const;
-const OPERATORS = ["Ash", "Thermite", "Sledge", "Mute", "Valkyrie", "Thatcher", "Smoke", "Doc"] as const;
-const MAPS = ["Mirage", "Inferno", "Nuke", "Ancient", "Anubis", "Dust II", "Train"] as const;
-const SEPARATOR = " · ";
-
-function summaryFor(gameId: GameId, rng: () => number, result: "win" | "loss"): string {
-  switch (gameId) {
-    case "lol": {
-      const champion = pick(rng, CHAMPIONS);
-      const kills = randInt(rng, 0, 15);
-      const deaths = randInt(rng, 0, 12);
-      const assists = randInt(rng, 0, 20);
-      return `${champion}${SEPARATOR}${kills}/${deaths}/${assists}`;
-    }
-    case "r6": {
-      const operator = pick(rng, OPERATORS);
-      const kills = randInt(rng, 0, 12);
-      return `${operator}${SEPARATOR}${kills} bajas`;
-    }
-    case "cs2": {
-      const map = pick(rng, MAPS);
-      const rounds = randInt(rng, 0, 11);
-      return result === "win" ? `${map}${SEPARATOR}13-${rounds}` : `${map}${SEPARATOR}${rounds}-13`;
-    }
-  }
-}
-
 /**
  * Lectura completa (plan, 4.3). El orden de consumo del generador es contrato:
  * (descartado), puntos, número de partidas y, por partida, [edad si j > 0], resultado,
@@ -158,14 +120,16 @@ export function simulateReading(input: ReadingInput): SimulatedReading {
   };
 
   const count = randInt(rng, 1, 8);
+  const { simulation } = GAMES[gameId];
+  const dice: Dice = { int: (min, max) => randInt(rng, min, max), pick: (items) => pick(rng, items) };
   const matches: SimulatedMatch[] = [];
   let ageMinutes = 0;
   for (let j = 0; j < count; j += 1) {
     if (j > 0) ageMinutes += randInt(rng, 20, 180);
     const result = rng() < 0.5 ? "win" : "loss";
-    const durationMinutes = randInt(rng, DURATION[gameId].min, DURATION[gameId].max);
-    const magnitude = randInt(rng, DELTA[gameId].min, DELTA[gameId].max);
-    const summary = summaryFor(gameId, rng, result);
+    const durationMinutes = randInt(rng, simulation.durationMinutes.min, simulation.durationMinutes.max);
+    const magnitude = randInt(rng, simulation.pointsPerMatch.min, simulation.pointsPerMatch.max);
+    const summary = simulation.summary(dice, result);
     matches.push({
       id: `m-${n}-${j}`,
       gameId,

@@ -1,5 +1,5 @@
 # Spec 025 — Modelo para adoptar cualquier juego
-Estado: borrador
+Estado: aprobada (2026-12-12, con la autorización general del usuario). Las dudas resueltas quedan **por confirmar**
 
 Historial: borrador del 2026-12-03, a partir de la tarjeta «Juegos: Modelaje para adopción de cualquier juego» del
 tablero TM («Planear, identificar e implementar modelaje para la adopción de cualquier juego. Estructura en corto: juego
@@ -58,8 +58,8 @@ Conviene abordarla después de las specs 023 y 024, que cambian dos de los casos
 
 ## Casos límite
 
-- Juego sin rango competitivo: [NECESITA ACLARACIÓN] ¿se admite? Sin rango no hay cruce de nivel.
-- Juego sin regiones.
+- Juego sin rango competitivo: no se admite; sin rango no hay cruce de nivel.
+- Juego sin regiones: declara una sola, «Global».
 - Juego que se retira del catálogo y tiene cuentas y sesiones guardadas: fuera de esta versión.
 - Cuentas guardadas de los tres juegos actuales: deben leerse sin intervención manual.
 
@@ -79,8 +79,7 @@ Conviene abordarla después de las specs 023 y 024, que cambian dos de los casos
 - [ ] Todas las pruebas anteriores de los tres juegos siguen en verde sin cambiar sus resultados esperados.
 - [ ] La guía de RNF-3 existe y fue seguida.
 
-## Dudas abiertas
+## Dudas resueltas (2026-12-12, opción recomendada; por confirmar)
 
-- [NECESITA ACLARACIÓN] ¿Cuál es el siguiente juego candidato? Un caso concreto evita diseñar de más.
-- [NECESITA ACLARACIÓN] ¿La tarjeta pide solo el diseño del modelo o también migrar los tres juegos actuales?
-- Esta spec probablemente supere las 10 tareas: conviene dividirla en modelo y migración.
+- No hay un siguiente juego elegido: el modelo se diseña para los casos que ya muestran LoL, R6 y CS2, sin anticipar más.
+- Se diseña el modelo **y** se migran los tres juegos actuales, en una sola entrega.

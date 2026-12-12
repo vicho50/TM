@@ -3,7 +3,8 @@
 // `backend/src/domain/matching.ts` con los mismos nombres y firmas; si divergen, manda la del
 // servidor. Reglas puras: sin React, red ni reloj. La usa el backend simulado.
 import { intersectBlocks } from './availability';
-import { lolPosition } from './rankScale';
+import { GAMES } from './games';
+import { rankPosition } from './rankScale';
 import type { GameId, PublicUser } from './types';
 
 /** Criterios de la consulta ya validados (misma forma que `MatchCriteria` del servidor). */
@@ -63,20 +64,21 @@ export function scoreCandidate(distance: number, sharedCount: number): number {
   return (shifted - (shifted % 40)) / 40;
 }
 
-/** Spec 024 (RF-3): en LoL la distancia es la diferencia entre las posiciones en LP. */
-export function lolDistance(
+/** Spec 024 (RF-3): diferencia entre las posiciones en puntos (hoy, los LP de LoL). */
+export function pointsDistance(
+  gameId: GameId,
   a: { tier?: string; division?: string; points?: number },
   b: { tier?: string; division?: string; points?: number },
 ): number {
-  return Math.abs(lolPosition(a) - lolPosition(b));
+  return Math.abs(rankPosition(gameId, a) - rankPosition(gameId, b));
 }
 
 /**
- * Puntaje de LoL (spec 024): igual que `scoreCandidate`, con R = máx(0, 100 − 2·d/15) y d en LP, así que
+ * Puntaje de los juegos que miden en puntos (spec 024): igual que `scoreCandidate`, con R = máx(0, 100 − 2·d/15) y d en LP, así que
  * la parte de rango llega a 0 a los 750 LP (antes, 25 de 100 en la escala). Multiplicado por 600 es el
  * entero N = máx(0, 33000 − 44·d) + mín(27000, 3375·b); el puntaje es ⌊(N + 300) / 600⌋.
  */
-export function scoreLolCandidate(distanceLp: number, sharedCount: number): number {
+export function scorePointsCandidate(distanceLp: number, sharedCount: number): number {
   const times600 = Math.max(0, 33000 - 44 * distanceLp) + Math.min(27000, 3375 * sharedCount);
   const shifted = times600 + 300;
   return (shifted - (shifted % 600)) / 600;
@@ -168,8 +170,10 @@ export function buildMatches<A extends RankedAccount>(
       if (candidate.account.userId === viewer.userId) return [];
       const candidateRank = candidate.account.currentRank;
       if (candidateRank === null) return [];
-      const lol = criteria.gameId === 'lol';
-      const distance = (lol ? lolDistance : rankDistance)(viewerRank, candidateRank);
+      const inPoints = GAMES[criteria.gameId].scale.distance === 'points';
+      const distance = inPoints
+        ? pointsDistance(criteria.gameId, viewerRank, candidateRank)
+        : rankDistance(viewerRank, candidateRank);
       const sharedBlocks = intersectBlocks(viewer.blocks, candidate.blocks);
       return [
         {
@@ -178,12 +182,12 @@ export function buildMatches<A extends RankedAccount>(
           account: candidate.account,
           rankDistance: distance,
           sharedBlocks,
-          score: (lol ? scoreLolCandidate : scoreCandidate)(distance, sharedBlocks.length),
+          score: (inPoints ? scorePointsCandidate : scoreCandidate)(distance, sharedBlocks.length),
         },
       ];
     })
-    // Spec 024 (RF-4): en LoL el filtro llega en divisiones de 100 LP.
-    .filter((match) => match.rankDistance <= criteria.maxRankDistance * (criteria.gameId === 'lol' ? 100 : 1))
+    // Spec 024 (RF-4): si se mide en puntos, el filtro llega en divisiones de 100.
+    .filter((match) => match.rankDistance <= criteria.maxRankDistance * (GAMES[criteria.gameId].scale.distance === 'points' ? 100 : 1))
     .filter((match) => match.sharedBlocks.length >= criteria.minSharedHours)
     .filter((match) => !criteria.onlyVerified || match.account.verified)
     .filter((match) => matchesSearch(match.user, criteria.search))

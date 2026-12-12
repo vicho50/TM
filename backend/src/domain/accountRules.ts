@@ -15,11 +15,9 @@ import { canonicalHandle } from "./rankSimulator.ts";
 export const ACCOUNT_ERRORS = {
   invalidId: INVALID_ID_MESSAGE,
   invalidGame: "juego no válido",
-  invalidHandle: {
-    lol: "Riot ID no válido: usa el formato Nombre#TAG, con 3 a 16 caracteres antes de # y 2 a 5 letras o dígitos después",
-    r6: "Ubisoft ID no válido: usa de 3 a 20 letras, dígitos, punto, guion o guion bajo",
-    cs2: "SteamID64 no válido: son 17 dígitos que empiezan por 7656119",
-  } satisfies Record<GameId, string>,
+  invalidHandle: Object.fromEntries(
+    Object.values(GAMES).map((game) => [game.id, game.handleError]),
+  ) as Record<GameId, string>,
   invalidRegion: (gameId: GameId): string => `región no válida para ${GAMES[gameId].name}`,
   duplicate: "ya tienes una cuenta vinculada en este juego",
   handleNotEditable:

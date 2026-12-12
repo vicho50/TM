@@ -1,3 +1,4 @@
+import { getGame } from '@/domain/games';
 import type { GameId, MatchFilters } from '@/domain/types';
 import { AppButton } from '@/shared/components/AppButton';
 import { SearchField } from '@/shared/components/SearchField';
@@ -26,7 +27,7 @@ export function MatchFiltersPanel({
   onReset,
   disabled = false,
 }: MatchFiltersPanelProps) {
-  const lol = gameId === 'lol';
+  const distance = getGame(gameId).distanceFilter;
   const patch = (changes: Partial<MatchFilters>) => onChange({ ...filters, ...changes });
 
   return (
@@ -51,18 +52,14 @@ export function MatchFiltersPanel({
 
         <SliderField
           label="Diferencia máxima de rango"
-          unit={lol ? 'div.' : 'pts'}
-          min={lol ? 1 : 0}
-          max={lol ? 30 : 50}
-          step={lol ? 1 : 5}
+          unit={distance.unit}
+          min={distance.min}
+          max={distance.max}
+          step={distance.step}
           value={filters.maxRankDistance}
           disabled={disabled}
           onChange={(value) => patch({ maxRankDistance: value })}
-          hint={
-            lol
-              ? 'Cada división son 100 LP; desde Master cuentan los LP.'
-              : 'Sobre la escala normalizada 0-100 que permite comparar juegos con escalas distintas.'
-          }
+          hint={distance.hint}
         />
 
         <SliderField

@@ -82,6 +82,7 @@ El detalle de usuarios, propósito y principios de producto está en [`PRODUCT.m
 | **Segundo factor** | Código de una aplicación de autenticación con códigos de respaldo, cambio de correo y recuperación de la cuenta. |
 | **Cuentas de juego** | Vincular un Riot ID (LoL), un Ubisoft ID (R6) o un SteamID64 (CS2) con su región. Cada usuario vincula solo los juegos que juega. Resincronizar y desvincular. |
 | **Verificación** | CS2 iniciando sesión en Steam (OpenID) y LoL cambiando temporalmente el ícono de invocador. Las cuentas verificadas muestran datos reales atribuidos a su fuente. |
+| **Amigos y visibilidad** | Solicitudes de amistad; cada cuenta de juego elige si sus estadísticas las ven todos o solo los amigos. |
 | **Disponibilidad** | Grilla semanal de bloques de una hora que se pinta arrastrando el mouse. |
 | **Perfil** | Rango vigente, evolución del rango, últimas partidas y tasa de victorias por juego; el cambio entre juegos no recarga la página. |
 | **Coincidencias** | Jugadores recomendados por juego con filtros de diferencia de rango, horas en común, solo verificados y búsqueda por nombre. |
@@ -352,6 +353,10 @@ grupos en la base compartida del servidor del curso.
 | `/` | Portada | Pública |
 | `/login` · `/registro` | Inicio de sesión y registro | Pública |
 | `/verificar/steam` | Vuelta de Steam (completa la verificación de CS2) | Pública |
+| `/recuperar` · `/restablecer` | Recuperación de la contraseña | Pública |
+| `/verificar/correo` · `/correo/confirmar` | Confirmación del correo y del cambio de correo | Pública |
+| `/recuperar-cuenta` | Recuperación sin acceso al correo | Pública |
+| `/amigos` | Amigos y solicitudes | Protegida |
 | `/inicio` | Resumen del jugador al entrar | Protegida |
 | `/perfil` | Mi ficha: cuentas, rango, evolución y partidas por juego | Protegida |
 | `/configuracion` | Ficha, cuentas de juego y grilla de disponibilidad | Protegida |
@@ -474,11 +479,14 @@ combinando dos componentes normalizados a 0–100:
 
 | Componente | Peso | Regla |
 | --- | --- | --- |
-| Cercanía de rango | 0,55 | Cada juego traduce su escala a 0–100; una diferencia de 25 puntos anula el componente. |
+| Cercanía de rango | 0,55 | En R6 y CS2, escala de 0 a 100: 25 puntos de diferencia anulan el componente. En LoL se mide en LP (100 por división) y lo anulan 750 LP. |
 | Traslape horario | 0,45 | Horas semanales en común; 8 horas se consideran un traslape ideal. |
 
 Quedan fuera las cuentas sin rango (por ejemplo, LoL sin clasificar o CS2 verificada sin rango
 Premier). El modo simulado aplica el mismo criterio en `frontend/src/domain/matching.ts`.
+
+Cada juego se describe en `backend/src/domain/games.ts` y su copia del frontend. Para añadir uno, sigue la
+[guía](specs/025-modelo-multi-juego/guia-nuevo-juego.md).
 
 ## Estado global
 
@@ -537,6 +545,8 @@ SteamID64. Funciona sin clave (con límites más bajos); con clave suben los lí
 ```env
 LEETIFY_API_KEY=<clave-generada-en-leetify.com/app/developer>
 ```
+
+Las partidas de Leetify se guardan en memoria 15 minutos para no repetir llamadas (spec 023); nunca en la base de datos.
 
 Por las pautas de Leetify, se muestra el logo «Data Provided by Leetify» con «View on Leetify»,
 solo se guarda el rating vigente (sin historial construido) y no se muestra la posición en la
