@@ -691,9 +691,18 @@ function findSession(rawId: string): { session: PlaySession } | { denied: Reply 
 /* -------------------------------------------------------------------------- */
 
 const EMAIL_UNAVAILABLE = 'el envío de correos no está disponible';
+const MFA_UNAVAILABLE = 'el segundo factor no está disponible en el modo simulado';
 
 export const mockApi: ApiContract = {
   auth: {
+    // Spec 022: el backend simulado no tiene segundo factor ni recuperación de cuenta.
+    async verifyMfa() {
+      const { body } = await serve<User>(() => fail(503, MFA_UNAVAILABLE), false);
+      return body;
+    },
+    async recover() {
+      await serve<unknown>(() => fail(503, MFA_UNAVAILABLE), false);
+    },
     async login({ email, password }: Credentials): Promise<User> {
       const { body, headers } = await serve<User>((): Reply => {
         // Spec 002, RF-18 y RF-19: campos ausentes -> 400 sin consultar usuarios.
@@ -789,6 +798,37 @@ export const mockApi: ApiContract = {
     },
     async confirm() {
       await serve<unknown>(() => fail(503, EMAIL_UNAVAILABLE), false);
+    },
+    async change() {
+      const { body } = await serve<{ message: string }>(() => fail(503, EMAIL_UNAVAILABLE), false);
+      return body;
+    },
+    async confirmChange() {
+      await serve<unknown>(() => fail(503, EMAIL_UNAVAILABLE), false);
+    },
+  },
+
+  // Spec 022: el backend simulado no tiene segundo factor.
+  mfa: {
+    async status() {
+      const off = { enabled: false, backupCodesLeft: 0, emailVerified: false };
+      const { body } = await serve<typeof off>(() => reply(200, off), false);
+      return body;
+    },
+    async setup() {
+      const { body } = await serve<{ secret: string; uri: string }>(() => fail(503, MFA_UNAVAILABLE), false);
+      return body;
+    },
+    async enable() {
+      const { body } = await serve<{ backupCodes: string[] }>(() => fail(503, MFA_UNAVAILABLE), false);
+      return body;
+    },
+    async disable() {
+      await serve<unknown>(() => fail(503, MFA_UNAVAILABLE), false);
+    },
+    async regenerateCodes() {
+      const { body } = await serve<{ backupCodes: string[] }>(() => fail(503, MFA_UNAVAILABLE), false);
+      return body;
     },
   },
 

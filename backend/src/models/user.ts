@@ -29,6 +29,20 @@ export interface UserFields {
   emailVerifiedAt?: Date | null;
   /** Spec 021 (RF-11): sube al cambiar la contraseña y anula las credenciales anteriores. Ausente = 0. */
   sessionVersion?: number;
+  // Spec 022: segundo factor. El secreto va cifrado y de los códigos de respaldo solo hay hashes.
+  // Nada de esto entra en `toPublicUserJson` ni `toOwnUserJson` (RNF-1).
+  mfaEnabled?: boolean;
+  mfaSecret?: string | null;
+  /** Secreto preparado que aún no se confirma con un código (RF-2). */
+  mfaPendingSecret?: string | null;
+  mfaBackupCodes?: string[];
+  /** Último paso de tiempo usado: un código no sirve dos veces. */
+  mfaLastStep?: number | null;
+  mfaFailures?: number;
+  mfaLockedUntil?: Date | null;
+  /** Fallos de la recuperación sin correo, aparte para que no bloquee el inicio de sesión. */
+  recoveryFailures?: number;
+  recoveryLockedUntil?: Date | null;
 }
 
 export type UserDocument = HydratedDocument<UserFields>;
@@ -74,6 +88,15 @@ const UserSchema = new Schema<UserFields>(
     availability: { type: [String], default: [] },
     emailVerifiedAt: { type: Date, default: null },
     sessionVersion: { type: Number, default: 0 },
+    mfaEnabled: { type: Boolean, default: false },
+    mfaSecret: { type: String, default: null },
+    mfaPendingSecret: { type: String, default: null },
+    mfaBackupCodes: { type: [String], default: [] },
+    mfaLastStep: { type: Number, default: null },
+    mfaFailures: { type: Number, default: 0 },
+    mfaLockedUntil: { type: Date, default: null },
+    recoveryFailures: { type: Number, default: 0 },
+    recoveryLockedUntil: { type: Date, default: null },
   },
   {
     timestamps: { createdAt: true, updatedAt: false },

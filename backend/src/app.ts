@@ -12,6 +12,7 @@ import { createAuthRouter } from "./controllers/auth.ts";
 import { createEmailRouter } from "./controllers/email.ts";
 import type { MailIntegration } from "./controllers/email.ts";
 import { createMatchesRouter } from "./controllers/matches.ts";
+import { createMfaRouter } from "./controllers/mfa.ts";
 import { createPasswordRouter } from "./controllers/password.ts";
 import { createRiotRouter } from "./controllers/riot.ts";
 import type { RiotIntegration } from "./controllers/riot.ts";
@@ -114,7 +115,9 @@ export function createApp(options: AppOptions): Express {
   app.use("/api/users", createUsersRouter({ jwtSecret, nodeEnv, now, leetify: leetifyClient, mail: mailIntegration }));
   app.use("/api/email", createEmailRouter({ jwtSecret, now, mail: mailIntegration })); // spec 021
   app.use("/api/password", createPasswordRouter({ mail: mailIntegration })); // spec 021: pública
-  app.use("/api/auth", createAuthRouter({ jwtSecret, nodeEnv, now })); // login y logout públicos; me protegida (RF-26)
+  // Login, segundo paso, recuperación y logout públicos; `me` protegida (RF-26; spec 022).
+  app.use("/api/auth", createAuthRouter({ jwtSecret, nodeEnv, now, mail: mailIntegration }));
+  app.use("/api/mfa", createMfaRouter({ jwtSecret, nodeEnv, now, mailer: mailIntegration?.mailer })); // spec 022
   // Spec 004: todas con sesión (RF-1). Spec 012: fuentes reales para resincronizar (RF-15).
   // Spec 014: resincronización dedicada con Riot (RF-51, RF-53, P14-3) y anulación de desafíos (RF-29).
   app.use(

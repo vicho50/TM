@@ -235,3 +235,25 @@ export interface MatchFilters {
   onlyVerified: boolean;
   search: string;
 }
+
+/** Spec 022 (RF-3): la contraseña fue correcta y falta el código del segundo factor. */
+export interface MfaChallenge {
+  mfaRequired: true;
+  challenge: string;
+}
+
+export type LoginResult = User | MfaChallenge;
+
+/** `GET /api/mfa` (spec 022). */
+export interface MfaStatus {
+  enabled: boolean;
+  backupCodesLeft: number;
+  emailVerified: boolean;
+}
+
+export interface RecoverAccountPayload {
+  email: string;
+  code: string;
+  newEmail: string;
+  password: string;
+}

@@ -61,6 +61,37 @@ export function signSessionToken(claims: SessionClaims, secret: string, nowSecon
   });
 }
 
+/** Spec 022 (RF-3): plazo del segundo paso del inicio de sesión. */
+export const MFA_CHALLENGE_TTL_SECONDS = 300;
+const MFA_PURPOSE = "mfa";
+
+// Prueba de que la contraseña fue correcta. No lleva comprobante anti-CSRF, así que `checkSession`
+// la rechaza como sesión.
+export function signMfaChallenge(id: string, sessionVersion: number, secret: string, nowSeconds: number): string {
+  return jwt.sign({ id, purpose: MFA_PURPOSE, sv: sessionVersion, iat: nowSeconds }, secret, {
+    algorithm: JWT_ALGORITHM,
+    expiresIn: MFA_CHALLENGE_TTL_SECONDS,
+  });
+}
+
+export function checkMfaChallenge(
+  challenge: unknown,
+  secret: string,
+  nowSeconds: number,
+): { userId: string; sessionVersion: number } | null {
+  if (typeof challenge !== "string") return null;
+  try {
+    const payload = jwt.verify(challenge, secret, { algorithms: [JWT_ALGORITHM], clockTimestamp: nowSeconds });
+    if (typeof payload !== "object" || payload["purpose"] !== MFA_PURPOSE) return null;
+    const id: unknown = payload["id"];
+    const sv: unknown = payload["sv"];
+    if (typeof id !== "string" || !OBJECT_ID_PATTERN.test(id) || typeof sv !== "number") return null;
+    return { userId: id, sessionVersion: sv };
+  } catch {
+    return null;
+  }
+}
+
 // Comparación en tiempo constante tras igualar longitudes (D10).
 function safeEqual(a: string, b: string): boolean {
   const left = Buffer.from(a);

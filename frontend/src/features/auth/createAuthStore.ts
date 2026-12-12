@@ -25,7 +25,10 @@ export interface AuthState {
   session: Session;
   start(): () => void;
   retry(): void;
-  login(credentials: Credentials, redirectTo: string): Promise<void>;
+  /** Devuelve el desafío si falta el segundo factor (spec 022, RF-3); si no, entra y no devuelve nada. */
+  login(credentials: Credentials, redirectTo: string): Promise<string | undefined>;
+  /** Segundo paso del inicio de sesión. */
+  verifyMfa(challenge: string, code: string, redirectTo: string): Promise<void>;
   register(payload: RegisterPayload): Promise<void>;
   logout(): Promise<void>;
   /** Cierra la sesión de este navegador y lleva a login con un aviso (spec 021, RF-11). */
@@ -40,7 +43,7 @@ export interface RouterAccess {
 }
 
 export interface AuthDeps {
-  api: Pick<ApiContract['auth'], 'me' | 'login' | 'register' | 'logout'>;
+  api: Pick<ApiContract['auth'], 'me' | 'login' | 'register' | 'logout' | 'verifyMfa'>;
   isSessionCleared(error: unknown): boolean;
   queryCache: { clear(): void; cancelQueries(): Promise<void> };
   abortAllRequests(): void;
@@ -206,8 +209,14 @@ export function createAuthStore(deps: AuthDeps, options: AuthDevtools): AuthStor
         },
 
         login: async (credentials, redirectTo) => {
-          const user = await deps.api.login(credentials);
-          enter(user, redirectTo);
+          const result = await deps.api.login(credentials);
+          if ('mfaRequired' in result) return result.challenge;
+          enter(result, redirectTo);
+          return undefined;
+        },
+
+        verifyMfa: async (challenge, code, redirectTo) => {
+          enter(await deps.api.verifyMfa(challenge, code), redirectTo);
         },
 
         register: async (payload) => {
@@ -216,7 +225,10 @@ export function createAuthStore(deps: AuthDeps, options: AuthDevtools): AuthStor
           // Después, el inicio de sesión: a él no se le aplica esa regla (spec 007, RF-4).
           let user: User;
           try {
-            user = await deps.api.login({ email: payload.email, password: payload.password });
+            const result = await deps.api.login({ email: payload.email, password: payload.password });
+            // Una cuenta recién creada no tiene segundo factor; si lo pidiera, se entra por login.
+            if ('mfaRequired' in result) throw new Error('segundo factor inesperado');
+            user = result;
           } catch {
             router.navigate(ROUTES.login, {
               replace: true,

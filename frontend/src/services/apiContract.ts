@@ -3,11 +3,14 @@ import type {
   GameAccount,
   GameId,
   LeetifyMatches,
+  LoginResult,
   MatchCandidate,
   MatchFilters,
   MatchRecord,
+  MfaStatus,
   PlaySession,
   PublicUser,
+  RecoverAccountPayload,
   RegisterPayload,
   RiotChallenge,
   RiotConfirmResult,
@@ -89,8 +92,15 @@ export type SteamCompleteResult =
  */
 export interface ApiContract {
   auth: {
-    /** Inicia sesión y guarda el comprobante anti-CSRF; devuelve al usuario. */
-    login(credentials: Credentials): Promise<User>;
+    /**
+     * Inicia sesión y guarda el comprobante anti-CSRF; devuelve al usuario. Con segundo factor no
+     * abre sesión: devuelve el desafío del segundo paso (spec 022, RF-3).
+     */
+    login(credentials: Credentials): Promise<LoginResult>;
+    /** `POST /api/auth/mfa`: segundo paso, con código de la aplicación o de respaldo. */
+    verifyMfa(challenge: string, code: string): Promise<User>;
+    /** `POST /api/auth/recover`: correo y contraseña nuevos con un código de respaldo (RF-12). */
+    recover(payload: RecoverAccountPayload): Promise<void>;
     /** Crea la cuenta; no abre sesión (spec 002). */
     register(payload: RegisterPayload): Promise<User>;
     /** Consulta la sesión vigente; `null` solo si el servidor responde 401. */
@@ -105,6 +115,18 @@ export interface ApiContract {
     resendVerification(): Promise<void>;
     /** `POST /api/email/verification/confirm`: usa el enlace; no exige sesión (RF-2). */
     confirm(token: string): Promise<void>;
+    /** `POST /api/email/change`: envía el enlace al correo nuevo (spec 022, RF-8). */
+    change(email: string, password: string, code: string): Promise<{ message: string }>;
+    /** `POST /api/email/change/confirm`: aplica el cambio; no exige sesión (RF-9). */
+    confirmChange(token: string): Promise<void>;
+  };
+  /** Segundo factor (spec 022): `/api/mfa`. */
+  mfa: {
+    status(): Promise<MfaStatus>;
+    setup(password: string): Promise<{ secret: string; uri: string }>;
+    enable(code: string): Promise<{ backupCodes: string[] }>;
+    disable(password: string, code: string): Promise<void>;
+    regenerateCodes(password: string, code: string): Promise<{ backupCodes: string[] }>;
   };
   /** Recuperación de contraseña (spec 021): `/api/password`, sin sesión. */
   password: {

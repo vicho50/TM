@@ -98,6 +98,37 @@ export function validateForgotPassword(body: unknown): Validation<string> {
   return { ok: true, value: normalizeEmail(read.value) };
 }
 
+export interface RecoveryInput {
+  email: string;
+  code: string;
+  newEmail: string;
+  password: string;
+}
+
+/** Correo nuevo con las reglas del registro (spec 022, RF-8, RF-12), ya normalizado. */
+export function validateNewEmail(body: unknown, key = "email"): Validation<string> {
+  const read = readText(body, key, MESSAGES.emailType, true);
+  if (!read.ok) return fail(read.error);
+  if (read.value === undefined) return fail(MESSAGES.emailMissing);
+  const trimmed = read.value.trim();
+  if (trimmed.length > LIMITS.emailMax) return fail(MESSAGES.emailTooLong);
+  if (!EMAIL_PATTERN.test(trimmed)) return fail(MESSAGES.emailFormat);
+  return { ok: true, value: normalizeEmail(trimmed) };
+}
+
+// Spec 022 (RF-12): correo actual, código de respaldo, correo nuevo y contraseña nueva; primer error.
+export function validateRecovery(body: unknown): Validation<RecoveryInput> {
+  const email = validateForgotPassword(body);
+  if (!email.ok) return email;
+  const code = readField(body, "code");
+  if (typeof code !== "string" || code.trim() === "") return fail("falta el código de respaldo");
+  const newEmail = validateNewEmail(body, "newEmail");
+  if (!newEmail.ok) return newEmail;
+  const password = validatePassword(body);
+  if (!password.ok) return password;
+  return { ok: true, value: { email: email.value, code, newEmail: newEmail.value, password: password.value } };
+}
+
 // Reglas de una contraseña nueva (spec 002, RF-4), usadas al registrarse y al restablecerla
 // (spec 021, RF-9) o cambiarla. `key` es el campo del cuerpo.
 export function validatePassword(body: unknown, key = "password"): Validation<string> {

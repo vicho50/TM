@@ -4,7 +4,7 @@ import { Router } from "express";
 import { passwordChangedMail, resetMail } from "../domain/mailMessages.ts";
 import { User } from "../models/user.ts";
 import { validateForgotPassword, validatePassword, readField } from "../services/credentials.ts";
-import { consumeToken, issueToken } from "../services/emailTokens.ts";
+import { consumeToken, deleteToken, issueToken } from "../services/emailTokens.ts";
 import { sendInBackground } from "../services/mailer.ts";
 import { hashPassword } from "../services/passwords.ts";
 import { clock } from "../utils/clock.ts";
@@ -74,6 +74,7 @@ export function createPasswordRouter({ mail }: PasswordRouterOptions): Router {
       response.status(400).json({ error: EMAIL_MESSAGES.invalidLink });
       return;
     }
+    await deleteToken(userId, "change"); // spec 022: quien tenía la cuenta no puede confirmar después
     sendInBackground(mail.mailer, { to: user.email, ...passwordChangedMail() }, logger);
     response.status(200).json({ message: PASSWORD_MESSAGES.changed });
   });

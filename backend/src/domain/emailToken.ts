@@ -1,14 +1,15 @@
 // Enlaces de un solo uso enviados por correo (spec 021, RF-3, RF-6, RF-12, RNF-1). Funciones puras:
 // el instante llega como parámetro; sin Express, Mongoose ni reloj.
 
-export type EmailPurpose = "verify" | "reset";
+export type EmailPurpose = "verify" | "reset" | "change";
 
-export const EMAIL_PURPOSES: readonly EmailPurpose[] = ["verify", "reset"];
+export const EMAIL_PURPOSES: readonly EmailPurpose[] = ["verify", "reset", "change"];
 
-/** RNF-1: 24 horas la verificación y 30 minutos la recuperación de contraseña. */
+/** RNF-1: 24 h la verificación; 30 min la recuperación de contraseña y el cambio de correo (spec 022). */
 export const TOKEN_TTL_MS: Readonly<Record<EmailPurpose, number>> = {
   verify: 24 * 60 * 60 * 1000,
   reset: 30 * 60 * 1000,
+  change: 30 * 60 * 1000,
 };
 
 /** RF-6, RF-12: tiempo mínimo entre dos envíos del mismo tipo a la misma cuenta. */

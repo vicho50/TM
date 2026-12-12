@@ -19,6 +19,8 @@ export const LOADING_TEXT = 'Cargando…';
 export const SENDING_TEXT = 'Enviando…';
 
 /** Texto de un 401 del inicio de sesión sin cuerpo legible (spec 002, RF-9; R22). */
+/** Spec 022: el desafío del segundo paso venció o ya no vale. */
+export const RESTART_LOGIN_TEXT = 'vuelve a escribir tu correo y contraseña';
 export const BAD_CREDENTIALS_TEXT = 'correo o contraseña incorrectos';
 
 /** Avisos fijos de login (RF-4, RF-7, RF-24). */
@@ -26,6 +28,7 @@ export const LOGIN_NOTICES = {
   expired: 'Tu sesión expiró. Vuelve a entrar.',
   otherTab: 'Se cerró o cambió la sesión en otra pestaña.',
   registered: 'Tu cuenta se creó; inicia sesión',
+  accountRecovered: 'Tu cuenta se recuperó. Entra con el correo y la contraseña nuevos.',
   passwordChanged: 'Tu contraseña cambió. Entra con la nueva.',
 } as const;
 

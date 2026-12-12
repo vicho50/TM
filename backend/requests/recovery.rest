@@ -26,3 +26,15 @@ Content-Type: application/json
 { "token": "{{token}}" }
 
 # El reenvío exige sesión: cookie `token` y cabecera X-CSRF-Token (ver auth.rest).
+
+### Spec 022: segundo paso del inicio de sesión (el desafío llega en la respuesta de /auth/login)
+POST http://localhost:3001/api/auth/mfa
+Content-Type: application/json
+
+{ "challenge": "<desafío>", "code": "123456" }
+
+### Spec 022: recuperar la cuenta con un código de respaldo
+POST http://localhost:3001/api/auth/recover
+Content-Type: application/json
+
+{ "email": "ana@example.com", "code": "AAAA-BBBB-CCCC-DDDD", "newEmail": "nueva@example.com", "password": "otra-clave-larga" }

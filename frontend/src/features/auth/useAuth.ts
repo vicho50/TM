@@ -11,7 +11,8 @@ export interface AuthValue {
   /** Mensaje de la pantalla de error de la consulta de sesión (RF-2); solo en `error`. */
   sessionError: string | null;
   retry: () => void;
-  login: (credentials: Credentials, redirectTo: string) => Promise<void>;
+  login: (credentials: Credentials, redirectTo: string) => Promise<string | undefined>;
+  verifyMfa: (challenge: string, code: string, redirectTo: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
   logout: () => Promise<void>;
   endSession: (notice: LoginNotice) => Promise<void>;
@@ -30,6 +31,7 @@ export function useAuth(): AuthValue {
       sessionError: s.session.status === 'error' ? s.session.message : null,
       retry: s.retry,
       login: s.login,
+      verifyMfa: s.verifyMfa,
       register: s.register,
       logout: s.logout,
       endSession: s.endSession,

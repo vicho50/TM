@@ -63,6 +63,7 @@ function setup(initialPath = '/inicio') {
       me: vi.fn<AuthDeps['api']['me']>(),
       login: vi.fn<AuthDeps['api']['login']>(),
       register: vi.fn<AuthDeps['api']['register']>(),
+      verifyMfa: vi.fn<AuthDeps['api']['verifyMfa']>(),
       logout: vi.fn<AuthDeps['api']['logout']>(() => Promise.resolve()),
     },
     isSessionCleared: vi.fn<AuthDeps['isSessionCleared']>(() => false),
@@ -386,6 +387,33 @@ describe('RF-3: inicio de sesión', () => {
     expect(t.session()).toEqual({ status: 'checking' });
     expect(t.log).toEqual([]);
     expect(t.deps.announce).not.toHaveBeenCalled();
+  });
+});
+
+describe('spec 022, RF-3: segundo factor', () => {
+  it('con desafío no entra ni navega y devuelve el desafío', async () => {
+    const t = setup();
+    t.state().attachRouter(t.router);
+    t.deps.api.login.mockResolvedValue({ mfaRequired: true, challenge: 'desafio' });
+
+    const pending = await t.state().login({ email: ANA.email, password: 'clave-segura' }, ROUTES.matches);
+
+    expect(pending).toBe('desafio');
+    expect(t.session()).toEqual({ status: 'checking' });
+    expect(t.navigate).not.toHaveBeenCalled();
+    expect(t.deps.announce).not.toHaveBeenCalled();
+  });
+
+  it('el segundo paso entra con el usuario y va al destino pedido', async () => {
+    const t = setup();
+    t.state().attachRouter(t.router);
+    t.deps.api.verifyMfa.mockResolvedValue(ANA);
+
+    await t.state().verifyMfa('desafio', '123456', ROUTES.matches);
+
+    expect(t.deps.api.verifyMfa).toHaveBeenCalledWith('desafio', '123456');
+    expect(t.session()).toEqual({ status: 'authenticated', user: ANA });
+    expect(t.navigate).toHaveBeenCalledWith(ROUTES.matches, { replace: true });
   });
 });
 

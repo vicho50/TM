@@ -28,6 +28,8 @@ export const ROUTES = {
   verifyEmail: '/verificar/correo',
   forgotPassword: '/recuperar',
   resetPassword: '/restablecer',
+  confirmEmail: '/correo/confirmar',
+  recoverAccount: '/recuperar-cuenta',
 } as const;
 
 export type RoutePath = (typeof ROUTES)[keyof typeof ROUTES];

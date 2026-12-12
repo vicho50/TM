@@ -12,7 +12,7 @@ function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-function isDuplicateKeyError(error: unknown): boolean {
+export function isDuplicateKeyError(error: unknown): boolean {
   return error instanceof mongoose.mongo.MongoServerError && error.code === 11000;
 }
 
@@ -21,12 +21,24 @@ function isDuplicateKeyError(error: unknown): boolean {
  * de hace 60 s o más: si hay uno reciente, el filtro no coincide y el índice único rechaza la
  * inserción. Así dos peticiones simultáneas emiten uno solo.
  */
-export async function issueToken(userId: string, purpose: EmailPurpose, now: Date): Promise<IssueResult> {
+export async function issueToken(
+  userId: string,
+  purpose: EmailPurpose,
+  now: Date,
+  newEmail?: string,
+): Promise<IssueResult> {
   const token = randomBytes(32).toString("base64url");
   try {
     await EmailToken.updateOne(
       { user: userId, purpose, sentAt: { $lte: new Date(now.getTime() - RESEND_COOLDOWN_MS) } },
-      { $set: { tokenHash: hashToken(token), sentAt: now, expiresAt: tokenExpiry(purpose, now) } },
+      {
+        $set: {
+          tokenHash: hashToken(token),
+          sentAt: now,
+          expiresAt: tokenExpiry(purpose, now),
+          ...(newEmail === undefined ? {} : { newEmail }),
+        },
+      },
       { upsert: true },
     );
     return { ok: true, token };
@@ -48,6 +60,25 @@ export async function consumeToken(token: unknown, purpose: EmailPurpose, now: D
     expiresAt: { $gt: now },
   }).lean();
   return found === null ? null : found.user.toString();
+}
+
+/** Spec 022 (RF-9): como `consumeToken`, con el correo nuevo que se confirma. */
+export async function consumeChangeToken(
+  token: unknown,
+  now: Date,
+): Promise<{ userId: string; newEmail: string } | null> {
+  if (!isTokenShape(token)) return null;
+  const found = await EmailToken.findOneAndDelete({
+    tokenHash: hashToken(token),
+    purpose: "change",
+    expiresAt: { $gt: now },
+  }).lean();
+  if (found === null || found.newEmail === undefined) return null;
+  return { userId: found.user.toString(), newEmail: found.newEmail };
+}
+
+export async function deleteToken(userId: string, purpose: EmailPurpose): Promise<void> {
+  await EmailToken.deleteOne({ user: userId, purpose });
 }
 
 /** RF-15: el correo no salió; se quita ese enlace para poder pedir otro sin esperar. */

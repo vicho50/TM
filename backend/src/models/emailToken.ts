@@ -17,6 +17,8 @@ export interface EmailTokenFields {
   tokenHash: string;
   sentAt: Date;
   expiresAt: Date;
+  /** Spec 022 (RF-9): solo en el propósito `change`, el correo que se está confirmando. */
+  newEmail?: string;
 }
 
 const EmailTokenSchema = new Schema<EmailTokenFields>({
@@ -25,6 +27,7 @@ const EmailTokenSchema = new Schema<EmailTokenFields>({
   tokenHash: { type: String, required: true, unique: true },
   sentAt: { type: Date, required: true },
   expiresAt: { type: Date, required: true },
+  newEmail: { type: String },
 });
 
 EmailTokenSchema.index({ user: 1, purpose: 1 }, { unique: true });

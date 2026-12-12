@@ -79,6 +79,7 @@ El detalle de usuarios, propósito y principios de producto está en [`PRODUCT.m
 | --- | --- |
 | **Cuenta** | Registro, inicio y cierre de sesión con credenciales propias; edición de la ficha (nombre visible, color, biografía, zona horaria); eliminación de la cuenta con borrado en cascada. |
 | **Correo y contraseña** | Verificación del correo y recuperación de la contraseña con enlaces de un solo uso (requiere envío de correo). |
+| **Segundo factor** | Código de una aplicación de autenticación con códigos de respaldo, cambio de correo y recuperación de la cuenta. |
 | **Cuentas de juego** | Vincular un Riot ID (LoL), un Ubisoft ID (R6) o un SteamID64 (CS2) con su región. Cada usuario vincula solo los juegos que juega. Resincronizar y desvincular. |
 | **Verificación** | CS2 iniciando sesión en Steam (OpenID) y LoL cambiando temporalmente el ícono de invocador. Las cuentas verificadas muestran datos reales atribuidos a su fuente. |
 | **Disponibilidad** | Grilla semanal de bloques de una hora que se pinta arrastrando el mouse. |
@@ -389,7 +390,12 @@ sesión. Hay ejemplos ejecutables de cada operación en [`backend/requests/*.res
 | `POST` | `/email/verification` | Reenvía el enlace de verificación (espera 60 s entre envíos) |
 | `POST` | `/email/verification/confirm` | Confirma el correo con el token del enlace (pública) |
 | `POST` | `/password/forgot` · `/password/reset` | Pide el enlace de recuperación y fija la contraseña nueva (públicas) |
+| `POST` | `/auth/mfa` | Segundo paso del inicio de sesión (pública, con el desafío del primero) |
+| `POST` | `/auth/recover` | Recupera la cuenta con un código de respaldo (pública) |
 | `GET` | `/auth/me` | Usuario de la sesión actual |
+| `GET` | `/mfa` | Estado del segundo factor |
+| `POST` | `/mfa/setup` · `/mfa/enable` · `/mfa/disable` · `/mfa/backup-codes` | Preparar, activar, desactivar y regenerar códigos |
+| `POST` | `/email/change` · `/email/change/confirm` | Pide el cambio de correo y lo confirma |
 | `GET` | `/users` | Lista de usuarios |
 | `GET` | `/users/:id` | Ficha pública (`me` para la propia) |
 | `PATCH` | `/users/me` | Actualiza la ficha propia |

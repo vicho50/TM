@@ -16,6 +16,7 @@ import { useDocumentTitle } from '@/shared/hooks/useDocumentTitle';
 import { LOGIN_NOTICES, NO_MESSAGE_TEXT, SENDING_TEXT, type LoginNotice } from '@/shared/utils/copy';
 import { isValid, validEmail, type FieldErrors } from '@/shared/utils/validation';
 import { useAuth } from '../useAuth';
+import { MfaStep } from './MfaStep';
 import './authForm.css';
 
 interface LoginForm {
@@ -57,6 +58,8 @@ export default function LoginPage() {
   const [errors, setErrors] = useState<FieldErrors<LoginForm>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Spec 022, RF-3: con el desafío se muestra el segundo paso.
+  const [challenge, setChallenge] = useState<string | null>(null);
   // Un solo envío por doble clic, aunque el estado de la escritura aún no se haya pintado (RF-20).
   const sending = useRef(false);
 
@@ -82,7 +85,8 @@ export default function LoginPage() {
     try {
       // `from` guarda la vista a la que el usuario intentaba entrar antes del login; el
       // proveedor navega en el mismo lote que fija al usuario (RF-8).
-      await login({ email: form.email.trim(), password: form.password }, from ?? ROUTES.home);
+      const pending = await login({ email: form.email.trim(), password: form.password }, from ?? ROUTES.home);
+      if (pending !== undefined) setChallenge(pending);
     } catch (error) {
       // El mensaje del servidor se muestra tal como llega; sin mensaje, el texto fijo (RF-9).
       if (!isSessionCleared(error)) {
@@ -93,6 +97,19 @@ export default function LoginPage() {
       setSubmitting(false);
     }
   };
+
+  if (challenge !== null) {
+    return (
+      <MfaStep
+        challenge={challenge}
+        redirectTo={from ?? ROUTES.home}
+        onRestart={(message) => {
+          setChallenge(null);
+          setSubmitError(message);
+        }}
+      />
+    );
+  }
 
   return (
     <form className="access" onSubmit={handleSubmit} noValidate>
@@ -134,11 +151,15 @@ export default function LoginPage() {
         />
       </div>
 
-      {mail.data?.available ? (
-        <p className="access__forgot">
-          <Link to={ROUTES.forgotPassword}>¿Olvidaste tu contraseña?</Link>
-        </p>
-      ) : null}
+      <p className="access__forgot">
+        {mail.data?.available ? (
+          <>
+            <Link to={ROUTES.forgotPassword}>¿Olvidaste tu contraseña?</Link>
+            <span aria-hidden="true"> · </span>
+          </>
+        ) : null}
+        <Link to={ROUTES.recoverAccount}>¿Sin acceso a tu correo?</Link>
+      </p>
 
       <AppButton type="submit" tone="pen" block className="access__submit" disabled={submitting}>
         {submitting ? <Spinner /> : <Icon as={ArrowRight} size={15} />}
