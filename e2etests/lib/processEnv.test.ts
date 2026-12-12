@@ -34,6 +34,8 @@ test("serverEnv fija modo, puerto, dirección, base, secreto y claves vacías", 
     STEAM_API_KEY: "",
     RIOT_API_KEY: "",
     LEETIFY_API_KEY: "",
+    SMTP_URL: "",
+    MAIL_FROM: "",
   });
 });
 

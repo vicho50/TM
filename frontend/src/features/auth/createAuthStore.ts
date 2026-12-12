@@ -25,9 +25,14 @@ export interface AuthState {
   session: Session;
   start(): () => void;
   retry(): void;
-  login(credentials: Credentials, redirectTo: string): Promise<void>;
+  /** Devuelve el desafío si falta el segundo factor (spec 022, RF-3); si no, entra y no devuelve nada. */
+  login(credentials: Credentials, redirectTo: string): Promise<string | undefined>;
+  /** Segundo paso del inicio de sesión. */
+  verifyMfa(challenge: string, code: string, redirectTo: string): Promise<void>;
   register(payload: RegisterPayload): Promise<void>;
   logout(): Promise<void>;
+  /** Cierra la sesión de este navegador y lleva a login con un aviso (spec 021, RF-11). */
+  endSession(notice: LoginNotice): Promise<void>;
   setUser(user: User): void;
   attachRouter(access: RouterAccess): void;
 }
@@ -38,7 +43,7 @@ export interface RouterAccess {
 }
 
 export interface AuthDeps {
-  api: Pick<ApiContract['auth'], 'me' | 'login' | 'register' | 'logout'>;
+  api: Pick<ApiContract['auth'], 'me' | 'login' | 'register' | 'logout' | 'verifyMfa'>;
   isSessionCleared(error: unknown): boolean;
   queryCache: { clear(): void; cancelQueries(): Promise<void> };
   abortAllRequests(): void;
@@ -167,6 +172,22 @@ export function createAuthStore(deps: AuthDeps, options: AuthDevtools): AuthStor
         }
       };
 
+      /** Cierra la sesión y lleva a login, con aviso si se indica. */
+      const leave = async (notice?: LoginNotice): Promise<void> => {
+        try {
+          await deps.api.logout();
+        } catch {
+          // Sin el comprobante toda operación protegida respondería 401: se limpia de todos modos.
+        }
+        // Primero se borra el comprobante propio y después se avisa a las otras pestañas (RF-5).
+        clearClientSession({ deleteCsrf: true });
+        deps.announce('logout');
+        router.navigate(ROUTES.login, {
+          replace: true,
+          ...(notice === undefined ? {} : { state: { notice } }),
+        });
+      };
+
       return {
         session: { status: 'checking' },
 
@@ -188,8 +209,14 @@ export function createAuthStore(deps: AuthDeps, options: AuthDevtools): AuthStor
         },
 
         login: async (credentials, redirectTo) => {
-          const user = await deps.api.login(credentials);
-          enter(user, redirectTo);
+          const result = await deps.api.login(credentials);
+          if ('mfaRequired' in result) return result.challenge;
+          enter(result, redirectTo);
+          return undefined;
+        },
+
+        verifyMfa: async (challenge, code, redirectTo) => {
+          enter(await deps.api.verifyMfa(challenge, code), redirectTo);
         },
 
         register: async (payload) => {
@@ -198,7 +225,10 @@ export function createAuthStore(deps: AuthDeps, options: AuthDevtools): AuthStor
           // Después, el inicio de sesión: a él no se le aplica esa regla (spec 007, RF-4).
           let user: User;
           try {
-            user = await deps.api.login({ email: payload.email, password: payload.password });
+            const result = await deps.api.login({ email: payload.email, password: payload.password });
+            // Una cuenta recién creada no tiene segundo factor; si lo pidiera, se entra por login.
+            if ('mfaRequired' in result) throw new Error('segundo factor inesperado');
+            user = result;
           } catch {
             router.navigate(ROUTES.login, {
               replace: true,
@@ -209,17 +239,9 @@ export function createAuthStore(deps: AuthDeps, options: AuthDevtools): AuthStor
           enter(user, ROUTES.home);
         },
 
-        logout: async () => {
-          try {
-            await deps.api.logout();
-          } catch {
-            // Sin el comprobante toda operación protegida respondería 401: se limpia de todos modos.
-          }
-          // Primero se borra el comprobante propio y después se avisa a las otras pestañas (RF-5).
-          clearClientSession({ deleteCsrf: true });
-          deps.announce('logout');
-          router.navigate(ROUTES.login, { replace: true });
-        },
+        logout: () => leave(),
+
+        endSession: (notice) => leave(notice),
 
         setUser: (user) => {
           if (isAuthenticated()) setSession({ status: 'authenticated', user }, 'auth/setUser');

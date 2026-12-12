@@ -34,6 +34,8 @@ export interface PublicUser {
 /** El usuario de la sesión: lo público más su correo. */
 export interface User extends PublicUser {
   email: string;
+  /** Spec 021: `true` tras abrir el enlace enviado a ese correo. */
+  emailVerified: boolean;
 }
 
 /** Fotografía del rango de una cuenta en un instante dado. */
@@ -232,4 +234,26 @@ export interface MatchFilters {
   /** Solo cuentas cuyo rango pudo verificarse contra la fuente externa. */
   onlyVerified: boolean;
   search: string;
+}
+
+/** Spec 022 (RF-3): la contraseña fue correcta y falta el código del segundo factor. */
+export interface MfaChallenge {
+  mfaRequired: true;
+  challenge: string;
+}
+
+export type LoginResult = User | MfaChallenge;
+
+/** `GET /api/mfa` (spec 022). */
+export interface MfaStatus {
+  enabled: boolean;
+  backupCodesLeft: number;
+  emailVerified: boolean;
+}
+
+export interface RecoverAccountPayload {
+  email: string;
+  code: string;
+  newEmail: string;
+  password: string;
 }

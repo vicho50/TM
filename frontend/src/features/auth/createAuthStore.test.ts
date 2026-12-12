@@ -33,6 +33,7 @@ function user(id: string): User {
     timezone: 'America/Santiago',
     createdAt: '2026-01-01T00:00:00.000Z',
     email: `${id}@ejemplo.cl`,
+    emailVerified: true,
   };
 }
 
@@ -62,6 +63,7 @@ function setup(initialPath = '/inicio') {
       me: vi.fn<AuthDeps['api']['me']>(),
       login: vi.fn<AuthDeps['api']['login']>(),
       register: vi.fn<AuthDeps['api']['register']>(),
+      verifyMfa: vi.fn<AuthDeps['api']['verifyMfa']>(),
       logout: vi.fn<AuthDeps['api']['logout']>(() => Promise.resolve()),
     },
     isSessionCleared: vi.fn<AuthDeps['isSessionCleared']>(() => false),
@@ -388,6 +390,33 @@ describe('RF-3: inicio de sesión', () => {
   });
 });
 
+describe('spec 022, RF-3: segundo factor', () => {
+  it('con desafío no entra ni navega y devuelve el desafío', async () => {
+    const t = setup();
+    t.state().attachRouter(t.router);
+    t.deps.api.login.mockResolvedValue({ mfaRequired: true, challenge: 'desafio' });
+
+    const pending = await t.state().login({ email: ANA.email, password: 'clave-segura' }, ROUTES.matches);
+
+    expect(pending).toBe('desafio');
+    expect(t.session()).toEqual({ status: 'checking' });
+    expect(t.navigate).not.toHaveBeenCalled();
+    expect(t.deps.announce).not.toHaveBeenCalled();
+  });
+
+  it('el segundo paso entra con el usuario y va al destino pedido', async () => {
+    const t = setup();
+    t.state().attachRouter(t.router);
+    t.deps.api.verifyMfa.mockResolvedValue(ANA);
+
+    await t.state().verifyMfa('desafio', '123456', ROUTES.matches);
+
+    expect(t.deps.api.verifyMfa).toHaveBeenCalledWith('desafio', '123456');
+    expect(t.session()).toEqual({ status: 'authenticated', user: ANA });
+    expect(t.navigate).toHaveBeenCalledWith(ROUTES.matches, { replace: true });
+  });
+});
+
 describe('RF-4: registro', () => {
   it('registra, inicia sesión con las mismas credenciales y va a Inicio', async () => {
     const t = setup();
@@ -470,6 +499,19 @@ describe('RF-5: cierre de sesión', () => {
     expect(t.log.indexOf('clearCsrfIfOwn')).toBeLessThan(t.log.indexOf('announce:logout@anonymous'));
     expect(t.navigate).toHaveBeenCalledTimes(1);
     expect(t.navigate).toHaveBeenCalledWith(ROUTES.login, { replace: true });
+  });
+});
+
+describe('spec 021, RF-11: endSession', () => {
+  it('cierra como logout y deja el aviso en la navegación a login', async () => {
+    const t = await signedIn();
+    await t.state().endSession('passwordChanged');
+    expect(t.deps.api.logout).toHaveBeenCalledTimes(1);
+    expect(t.state().session.status).toBe('anonymous');
+    expect(t.navigate).toHaveBeenLastCalledWith('/login', {
+      replace: true,
+      state: { notice: 'passwordChanged' },
+    });
   });
 });
 

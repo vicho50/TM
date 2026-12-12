@@ -95,6 +95,14 @@ describe(".env.example (001-RF-9, RF-27, RF-28)", () => {
     if (parsed.ok) assert.deepEqual(parsed.config.leetify, { apiKey: null });
   });
 
+  test("spec 021: SMTP_URL y MAIL_FROM aparecen solo comentadas y sin valor", () => {
+    const { text, values } = readExample();
+    for (const name of ["SMTP_URL", "MAIL_FROM"]) {
+      assert.equal(Object.hasOwn(values, name), false, `${name} no debe estar definida`);
+      assert.match(text, new RegExp(`^#\\s*${name}=\\s*$`, "m"), `${name} debe aparecer comentada y vacía`);
+    }
+  });
+
   test("HOST aparece solo comentada como opcional", () => {
     const { text, values } = readExample();
     assert.equal(Object.hasOwn(values, "HOST"), false);
