@@ -1,5 +1,5 @@
 # Spec 024 — Puntos de LoL con el sistema propio del juego
-Estado: borrador
+Estado: aprobada (2026-12-12, con la autorización general del usuario). Las dudas resueltas quedan **por confirmar**
 
 Historial: borrador del 2026-12-03, a partir de la tarjeta «Juegos: Cambiar sistema de puntos de LoL al sistema propio de
 LoL» del tablero TM («Cambiar el sistema actual de puntos del LoL por el sistema que utiliza el propio LoL»). La lectura
@@ -26,7 +26,7 @@ sobre el rango use el lenguaje del propio juego.
 
 ## Definiciones
 
-- **Escala de LoL** (propuesta): de Iron IV a Diamond I, cada división vale 100 LP; sobre Diamond, Master, Grandmaster y
+- **Escala de LoL**: de Iron IV a Diamond I, cada división vale 100 LP; sobre Diamond, Master, Grandmaster y
   Challenger comparten un solo tramo en el que los LP no tienen tope.
 - **Posición en LP**: la suma de los LP de todas las divisiones por debajo de la del jugador más sus LP actuales.
 - **Diferencia en LoL**: la distancia entre las posiciones en LP de dos jugadores.
@@ -77,11 +77,11 @@ sobre el rango use el lenguaje del propio juego.
 - [ ] En el navegador: ficha, coincidencias y filtro de LoL sin ninguna cifra en «pts».
 - [ ] CS2 y R6 se ven y ordenan igual que antes.
 
-## Dudas abiertas
+## Dudas resueltas (2026-12-12, opción recomendada; por confirmar)
 
-- [NECESITA ACLARACIÓN] ¿La tarjeta se refiere a la escala 0–100 de la plataforma o a otra cosa?
-- [NECESITA ACLARACIÓN] El puntaje de afinidad (0 a 100, propio de la plataforma) usa la distancia normalizada. ¿Se
-  mantiene como puntaje y solo cambia cómo se calcula la parte de rango? Falta fijar la fórmula en LP, con un criterio
-  verificable.
-- [NECESITA ACLARACIÓN] ¿El filtro va en divisiones enteras? ¿Con qué mínimo, máximo y valor por defecto?
-- [NECESITA ACLARACIÓN] ¿La escala visual de la ficha se conserva, marcada por tiers, o se reemplaza?
+- «Sistema actual de puntos» se entiende como la escala 0 a 100 de la plataforma.
+- El puntaje de afinidad se mantiene de 0 a 100; en LoL su parte de rango es máx(0, 100 − 2·d/15), con d en LP: llega a 0
+  a los 750 LP, como antes llegaba a 0 con 25 puntos.
+- El filtro va en divisiones enteras: de 1 a 30, con 7 por defecto.
+- La escala visual de la ficha se conserva, marcada por tiers, sin cifras de 0 a 100.
+- Entre dos jugadores de Master o superior la diferencia se muestra solo en LP.

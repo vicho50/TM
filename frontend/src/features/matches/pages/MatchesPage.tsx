@@ -21,8 +21,10 @@ import { MatchFiltersPanel } from '../components/MatchFiltersPanel';
 import { useMatches } from '../hooks';
 import './matchesPage.css';
 
-const DEFAULT_FILTERS: Omit<MatchFilters, 'gameId'> = {
-  maxRankDistance: 25,
+/** Diferencia máxima inicial: 7 divisiones en LoL (lo más cercano a los 25 puntos de antes). */
+const DEFAULT_DISTANCE: Record<GameId, number> = { lol: 7, r6: 25, cs2: 25 };
+
+const DEFAULT_FILTERS: Omit<MatchFilters, 'gameId' | 'maxRankDistance'> = {
   minSharedHours: 2,
   onlyVerified: false,
   search: '',
@@ -37,7 +39,22 @@ export default function MatchesPage() {
   const accounts = useMemo(() => accountsQuery.data ?? [], [accountsQuery.data]);
 
   const [activeGame, setActiveGame] = useState<GameId | null>(null);
-  const [filters, setFilters] = useState<MatchFilters>({ gameId: 'lol', ...DEFAULT_FILTERS });
+  const [criteria, setCriteria] = useState(DEFAULT_FILTERS);
+  // Cada juego guarda su diferencia máxima, porque sus unidades son distintas.
+  const [distances, setDistances] = useState(DEFAULT_DISTANCE);
+  const shownGame = activeGame ?? 'lol';
+  const filters = useMemo<MatchFilters>(
+    () => ({ ...criteria, gameId: shownGame, maxRankDistance: distances[shownGame] }),
+    [criteria, distances, shownGame],
+  );
+  const changeFilters = ({ gameId: _game, maxRankDistance, ...rest }: MatchFilters) => {
+    setCriteria(rest);
+    setDistances((current) => ({ ...current, [shownGame]: maxRankDistance }));
+  };
+  const resetFilters = () => {
+    setCriteria(DEFAULT_FILTERS);
+    setDistances(DEFAULT_DISTANCE);
+  };
 
   useEffect(() => {
     if (accounts.length === 0) {
@@ -51,10 +68,10 @@ export default function MatchesPage() {
 
   // El texto se retrasa para no consultar en cada tecla; el resto de los
   // criterios se aplica de inmediato.
-  const debouncedSearch = useDebouncedValue(filters.search, 300);
+  const debouncedSearch = useDebouncedValue(criteria.search, 300);
   const appliedFilters = useMemo<MatchFilters>(
-    () => ({ ...filters, gameId: activeGame ?? 'lol', search: debouncedSearch }),
-    [filters, activeGame, debouncedSearch],
+    () => ({ ...filters, search: debouncedSearch }),
+    [filters, debouncedSearch],
   );
 
   const matchesQuery = useMatches(appliedFilters, activeGame !== null);
@@ -66,6 +83,7 @@ export default function MatchesPage() {
   // y el origen del candidato se sigue comprobando en cada fila.
   const ownRankOrigin: Origin =
     accounts.find((account) => account.gameId === activeGame)?.origins.rank ?? 'simulated';
+  const ownRank = accounts.find((account) => account.gameId === activeGame)?.currentRank;
   // Spec 014, RF-33 y RF-44: cuenta de LoL verificada sin clasificar o con rango pendiente.
   // Spec 015, RF-10: en CS2 el mismo 409 dice que la cuenta no tiene rango Premier.
   const conflictMessage =
@@ -138,10 +156,11 @@ export default function MatchesPage() {
 
         <div className="matches">
           <MatchFiltersPanel
+            gameId={shownGame}
             filters={filters}
-            onChange={setFilters}
+            onChange={changeFilters}
             resultCount={candidates.length}
-            onReset={() => setFilters({ gameId: filters.gameId, ...DEFAULT_FILTERS })}
+            onReset={resetFilters}
             disabled={premierConflict}
           />
 
@@ -178,7 +197,7 @@ export default function MatchesPage() {
                 action={
                   <AppButton
                     type="button"
-                    onClick={() => setFilters({ gameId: filters.gameId, ...DEFAULT_FILTERS })}
+                    onClick={resetFilters}
                   >
                     Restablecer criterios
                   </AppButton>
@@ -204,6 +223,7 @@ export default function MatchesPage() {
                       viewerBlocks={viewerBlocks}
                       viewerLoaded={availabilityQuery.isSuccess}
                       ownRankOrigin={ownRankOrigin}
+                      ownRank={ownRank}
                       onPropose={proposeSession}
                     />
                   ))}

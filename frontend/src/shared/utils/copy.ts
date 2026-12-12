@@ -1,3 +1,4 @@
+import type { GameId } from '@/domain/types';
 /**
  * Textos literales que fijan las specs 007 y 008. Única fuente: ningún otro archivo los
  * repite, de modo que se pueden buscar y comparar con la spec.
@@ -175,8 +176,15 @@ export const LEETIFY_MATCHES_LABEL = 'Datos de Leetify';
 export const LEETIFY_MATCHES_LOADING = 'Cargando partidas de Leetify…';
 export const LEETIFY_MATCHES_EMPTY = 'No hay partidas disponibles en Leetify';
 
-/** Distancia de rango en la ficha y en la fila de coincidencias: "Δ <n> pts" (RF-6). */
-export const rankDistanceText = (n: number) => `Δ ${n} pts`;
+/** Distancia de rango en la ficha y en la fila de coincidencias (RF-6; spec 024, RF-3). */
+export const rankDistanceText = (gameId: GameId, distance: number, lpOnly = false) => {
+  if (gameId !== 'lol') return `Δ ${distance} pts`;
+  // Spec 024 (RF-3): en LoL, divisiones y LP; entre dos jugadores del tramo superior, solo LP.
+  const divisions = lpOnly ? 0 : Math.floor(distance / 100);
+  const lp = distance - divisions * 100;
+  if (divisions === 0) return `Δ ${lp} LP`;
+  return lp === 0 ? `Δ ${divisions} div.` : `Δ ${divisions} div. ${lp} LP`;
+};
 
 /** Cancelar una sesión (spec 009, RF-23). */
 export const CANCEL_SESSION_LABEL = 'Cancelar sesión';
