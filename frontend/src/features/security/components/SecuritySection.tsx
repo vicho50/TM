@@ -5,10 +5,12 @@ import { api } from '@/services/api';
 import { Failure, SheetSkeleton } from '@/shared/components/States';
 import { EmailChangeForm } from './EmailChangeForm';
 import { MfaPanel } from './MfaPanel';
+import { PasswordChangeForm } from './PasswordChangeForm';
+import { UsernameForm } from './UsernameForm';
 import './securitySection.css';
 
-/** Sección «Seguridad» de Configuración (spec 022): correo y segundo factor. */
-export function SecuritySection({ email }: { email: string }) {
+/** Sección «Seguridad» de Configuración: acceso (spec 027), correo y segundo factor (spec 022). */
+export function SecuritySection({ email, username }: { email: string; username: string }) {
   const userId = useSessionUserId();
   const queryClient = useQueryClient();
   const mfa = useQuery({
@@ -21,6 +23,20 @@ export function SecuritySection({ email }: { email: string }) {
 
   return (
     <div className="security">
+      <section className="sheet">
+        <div className="sheet__head">
+          <h2 className="sheet-title">Nombre de usuario</h2>
+        </div>
+        <UsernameForm current={username} />
+      </section>
+
+      <section className="sheet">
+        <div className="sheet__head">
+          <h2 className="sheet-title">Contraseña</h2>
+        </div>
+        <PasswordChangeForm needsCode={mfa.data?.enabled === true} />
+      </section>
+
       {mail.data?.available ? (
         <section className="sheet">
           <div className="sheet__head">

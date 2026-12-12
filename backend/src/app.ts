@@ -114,7 +114,8 @@ export function createApp(options: AppOptions): Express {
   // Spec 019: las partidas de CS2 verificada con Steam se leen en vivo de Leetify (RF-1).
   app.use("/api/users", createUsersRouter({ jwtSecret, nodeEnv, now, leetify: leetifyClient, mail: mailIntegration }));
   app.use("/api/email", createEmailRouter({ jwtSecret, now, mail: mailIntegration })); // spec 021
-  app.use("/api/password", createPasswordRouter({ mail: mailIntegration })); // spec 021: pública
+  // Spec 021 (pública) y spec 027 (cambio con sesión).
+  app.use("/api/password", createPasswordRouter({ jwtSecret, nodeEnv, now, mail: mailIntegration }));
   // Login, segundo paso, recuperación y logout públicos; `me` protegida (RF-26; spec 022).
   app.use("/api/auth", createAuthRouter({ jwtSecret, nodeEnv, now, mail: mailIntegration }));
   app.use("/api/mfa", createMfaRouter({ jwtSecret, nodeEnv, now, mailer: mailIntegration?.mailer })); // spec 022

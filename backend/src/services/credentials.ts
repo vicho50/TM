@@ -140,6 +140,19 @@ export function validatePassword(body: unknown, key = "password"): Validation<st
   return { ok: true, value: read.value };
 }
 
+// Reglas del nombre de usuario (spec 002, RF-5), usadas al registrarse y al cambiarlo (spec 027, RF-4).
+export function validateUsername(body: unknown): Validation<string> {
+  const read = readText(body, "username", MESSAGES.usernameType, true);
+  if (!read.ok) return fail(read.error);
+  if (read.value === undefined) return fail(MESSAGES.usernameMissing);
+  const username = read.value.trim();
+  if (username.length < LIMITS.usernameMin || username.length > LIMITS.usernameMax) {
+    return fail(MESSAGES.usernameLength);
+  }
+  if (!USERNAME_PATTERN.test(username)) return fail(MESSAGES.usernameChars);
+  return { ok: true, value: username };
+}
+
 // Orden de RF-5: correo, nombre de usuario, contraseña, nombre visible; primer error.
 export function validateRegistration(body: unknown): Validation<RegistrationInput> {
   const emailRead = readText(body, "email", MESSAGES.emailType, true);
@@ -150,14 +163,9 @@ export function validateRegistration(body: unknown): Validation<RegistrationInpu
   if (!EMAIL_PATTERN.test(trimmedEmail)) return fail(MESSAGES.emailFormat);
   const email = normalizeEmail(trimmedEmail);
 
-  const usernameRead = readText(body, "username", MESSAGES.usernameType, true);
-  if (!usernameRead.ok) return fail(usernameRead.error);
-  if (usernameRead.value === undefined) return fail(MESSAGES.usernameMissing);
-  const username = usernameRead.value.trim();
-  if (username.length < LIMITS.usernameMin || username.length > LIMITS.usernameMax) {
-    return fail(MESSAGES.usernameLength);
-  }
-  if (!USERNAME_PATTERN.test(username)) return fail(MESSAGES.usernameChars);
+  const usernameCheck = validateUsername(body);
+  if (!usernameCheck.ok) return usernameCheck;
+  const username = usernameCheck.value;
 
   const passwordCheck = validatePassword(body);
   if (!passwordCheck.ok) return passwordCheck;

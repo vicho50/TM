@@ -1,5 +1,5 @@
 # Spec 027 — Edición del perfil
-Estado: borrador (incompleto: falta confirmar el alcance)
+Estado: aprobada (2026-12-12, con la autorización general del usuario). El alcance y RF-8 a RF-10 quedan **por confirmar**
 
 Historial: borrador del 2026-12-03, a partir de la tarjeta «Perfil: Modificar perfil» del tablero TM. La tarjeta no tiene
 descripción: el alcance de abajo es una propuesta.
@@ -23,14 +23,14 @@ Objetivo (propuesta): completar la edición de la cuenta con lo que hoy no se pu
 
 ## Requisitos funcionales
 
-### Contraseña (propuesta)
+### Contraseña
 
 - RF-1: CUANDO un usuario con sesión envía su contraseña actual correcta y una nueva que cumple las reglas del registro
   (spec 002, RF-4), EL SISTEMA reemplaza la contraseña.
 - RF-2: SI la contraseña actual es incorrecta, ENTONCES EL SISTEMA no cambia nada y lo indica.
 - RF-3: CUANDO cambia la contraseña, EL SISTEMA deja sin efecto las demás sesiones de la cuenta y mantiene la actual.
 
-### Nombre de usuario (propuesta)
+### Nombre de usuario
 
 - RF-4: CUANDO un usuario envía un nombre de usuario válido según el registro y libre, EL SISTEMA lo reemplaza.
 - RF-5: SI el nombre ya está en uso, sin distinguir mayúsculas, ENTONCES EL SISTEMA no cambia nada e indica «ese nombre
@@ -43,6 +43,13 @@ Objetivo (propuesta): completar la edición de la cuenta con lo que hoy no se pu
 - RF-7: EL SISTEMA mantiene la edición de nombre visible, biografía, zona horaria y color de avatar con sus reglas
   actuales (spec 003).
 
+### Añadidos al planificar (por confirmar)
+
+- RF-8: SI la contraseña nueva es igual a la actual, ENTONCES EL SISTEMA no cambia nada y lo indica.
+- RF-9: MIENTRAS el segundo factor está activo (spec 022), EL SISTEMA exige un código para cambiar la contraseña.
+- RF-10: SI el usuario pide cambiar su nombre de usuario antes de 30 días desde el cambio anterior, ENTONCES EL SISTEMA no
+  cambia nada y lo indica. Cambiar solo las mayúsculas no cuenta. El nombre anterior queda libre de inmediato.
+
 ## Requisitos no funcionales
 
 - RNF-1: Toda escritura usa el usuario de la sesión (constitución, principio 5).
@@ -52,7 +59,7 @@ Objetivo (propuesta): completar la edición de la cuenta con lo que hoy no se pu
 ## Casos límite
 
 - Cambiar solo las mayúsculas del propio nombre de usuario: se permite.
-- Contraseña nueva igual a la actual: [NECESITA ACLARACIÓN] ¿se rechaza?
+- Contraseña nueva igual a la actual: se rechaza (RF-8).
 - Dos usuarios piden a la vez el mismo nombre: solo uno lo obtiene.
 
 ## Fuera de alcance
@@ -71,9 +78,8 @@ Objetivo (propuesta): completar la edición de la cuenta con lo que hoy no se pu
 - [ ] En el navegador: cambio de contraseña y de nombre de usuario desde la configuración.
 - [ ] La edición que ya existía sigue igual.
 
-## Dudas abiertas
+## Dudas resueltas (2026-12-12, opción recomendada; por confirmar)
 
-- [NECESITA ACLARACIÓN] ¿Qué se quiere modificar del perfil? ¿Los datos de acceso (propuesta), datos nuevos (imagen de
-  avatar, idiomas, juegos favoritos, enlaces) o el diseño de la vista?
-- [NECESITA ACLARACIÓN] ¿Cada cuánto se puede cambiar el nombre de usuario? ¿Se libera el anterior de inmediato?
-- [NECESITA ACLARACIÓN] ¿Cambiar la contraseña exige el segundo factor si está activo (spec 022)?
+- Alcance: contraseña y nombre de usuario. No se añaden datos nuevos (avatar, idiomas, enlaces) ni se rediseña la vista.
+- El nombre de usuario se cambia como mucho una vez cada 30 días (RF-10).
+- Con segundo factor, cambiar la contraseña exige un código (RF-9).

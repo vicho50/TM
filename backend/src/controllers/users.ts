@@ -32,11 +32,11 @@ import { Router } from "express";
 import mongoose from "mongoose";
 import { User, toOwnUserJson, toPublicUserJson } from "../models/user.ts";
 import type { OwnUserJson, PublicUserJson, UserDocument } from "../models/user.ts";
-import { MESSAGES, validateRegistration } from "../services/credentials.ts";
+import { MESSAGES, usernameKey, validateRegistration, validateUsername } from "../services/credentials.ts";
 import { hashPassword } from "../services/passwords.ts";
 import { validateAvailability } from "../services/availability.ts";
 import { validateProfileUpdate } from "../services/profile.ts";
-import { SESSION_COOKIE, sessionCookieOptions } from "../services/sessionToken.ts";
+import { SESSION_COOKIE, SESSION_MESSAGES, sessionCookieOptions } from "../services/sessionToken.ts";
 import { USER_TARGET_MESSAGES, resolveUserTarget } from "../services/userTarget.ts";
 import { ACCOUNT_ERRORS } from "../domain/accountRules.ts";
 import { recentMatches, soloWinRate, trend, winRate } from "../domain/accountState.ts";
@@ -56,6 +56,7 @@ import { PlaySession } from "../models/playSession.ts";
 import { RiotChallenge } from "../models/riotChallenge.ts";
 import { SteamAttempt } from "../models/steamAttempt.ts";
 import { removeUserFromSessions } from "../services/sessionWrites.ts";
+import { clock } from "../utils/clock.ts";
 import type { NodeEnv } from "../utils/config.ts";
 import { createUserRoutesGuard, createWithUser } from "../utils/middleware.ts";
 
@@ -79,6 +80,10 @@ export async function duplicateMessage(email: string, key: string): Promise<Dupl
   if (await User.exists({ usernameKey: key })) return MESSAGES.usernameTaken;
   return null;
 }
+
+/** Spec 027 (RF-10). */
+const USERNAME_CHANGE_INTERVAL_MS = 30 * 24 * 60 * 60 * 1000;
+const USERNAME_TOO_SOON = "solo puedes cambiar tu nombre de usuario una vez cada 30 días";
 
 function isDuplicateKeyError(error: unknown): boolean {
   return error instanceof mongoose.mongo.MongoServerError && error.code === 11000;
@@ -205,6 +210,50 @@ export function createUsersRouter({
   });
 
   // RF-18: (2) `me`, (3) formato → 400, (4) ajeno → 403 sin consultar la base, (5) cuerpo → 400.
+  // Spec 027 (RF-4 a RF-6, RF-10): cambio del nombre de usuario propio.
+  router.put("/me/username", withUser, async (request, response) => {
+    const validation = validateUsername(request.body);
+    if (!validation.ok) {
+      response.status(400).json({ error: validation.error });
+      return;
+    }
+    const username = validation.value;
+    const user = await User.findById(request.userId);
+    if (user === null) {
+      response.status(401).json({ error: SESSION_MESSAGES.invalidToken });
+      return;
+    }
+    if (username === user.username) {
+      response.status(200).json(toOwnUserJson(user));
+      return;
+    }
+    const key = usernameKey(username);
+    const instant = clock.now();
+    // Cambiar solo las mayúsculas propias no cuenta como cambio de nombre (RF-10).
+    const sameName = key === user.usernameKey;
+    const limit = new Date(instant.getTime() - USERNAME_CHANGE_INTERVAL_MS);
+    let updated;
+    try {
+      updated = await User.findOneAndUpdate(
+        {
+          _id: user._id,
+          ...(sameName ? {} : { $or: [{ usernameChangedAt: null }, { usernameChangedAt: { $lte: limit } }] }),
+        },
+        { $set: { username, usernameKey: key, ...(sameName ? {} : { usernameChangedAt: instant }) } },
+        { returnDocument: "after" },
+      );
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error;
+      response.status(400).json({ error: MESSAGES.usernameTaken }); // RF-5
+      return;
+    }
+    if (updated === null) {
+      response.status(429).json({ error: USERNAME_TOO_SOON });
+      return;
+    }
+    response.status(200).json(toOwnUserJson(updated));
+  });
+
   router.patch("/:id", async (request, response) => {
     const sessionUserId = request.userId ?? "";
     const target = resolveUserTarget(request.params.id, sessionUserId);

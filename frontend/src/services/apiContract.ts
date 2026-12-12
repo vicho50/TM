@@ -134,9 +134,13 @@ export interface ApiContract {
     forgot(email: string): Promise<void>;
     /** `POST /api/password/reset` (RF-9). */
     reset(token: string, password: string): Promise<void>;
+    /** `POST /api/password/change`: con sesión; `code` solo con segundo factor (spec 027). */
+    change(currentPassword: string, newPassword: string, code: string): Promise<void>;
   };
   profile: {
     updateProfile(payload: UpdateProfilePayload): Promise<User>;
+    /** `PUT /api/users/me/username` (spec 027, RF-4). */
+    changeUsername(username: string): Promise<User>;
     getAccounts(): Promise<GameAccount[]>;
     linkAccount(payload: LinkAccountPayload): Promise<GameAccount>;
     unlinkAccount(accountId: string): Promise<void>;

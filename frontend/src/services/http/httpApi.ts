@@ -151,9 +151,15 @@ export const httpApi: ApiContract = {
         protectedCall: false,
       });
     },
+    async change(currentPassword: string, newPassword: string, code: string): Promise<void> {
+      await request<unknown>('/password/change', { method: 'POST', body: { currentPassword, newPassword, code } });
+    },
   },
 
   profile: {
+    changeUsername: (username: string) =>
+      request<User>('/users/me/username', { method: 'PUT', body: { username } }),
+
     updateProfile: (payload: UpdateProfilePayload) =>
       request<User>('/users/me', { method: 'PATCH', body: payload }),
 

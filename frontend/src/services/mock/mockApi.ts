@@ -833,6 +833,17 @@ export const mockApi: ApiContract = {
   },
 
   password: {
+    change: (currentPassword: string, newPassword: string) =>
+      protectedOperation<void>((user) => {
+        if (database.passwords[user.id] !== currentPassword) return fail(400, 'la contraseña actual no es correcta');
+        if (newPassword.length < 8) return fail(400, 'la contraseña debe tener al menos 8 caracteres');
+        if (newPassword === currentPassword) {
+          return fail(400, 'la contraseña nueva debe ser distinta de la actual');
+        }
+        database.passwords[user.id] = newPassword;
+        persist();
+        return reply(200);
+      }),
     async forgot() {
       await serve<unknown>(() => fail(503, EMAIL_UNAVAILABLE), false);
     },
@@ -842,6 +853,22 @@ export const mockApi: ApiContract = {
   },
 
   profile: {
+    // Spec 027: mismas reglas que el servidor, sin el límite de 30 días (no guarda fechas).
+    changeUsername: (username: string) =>
+      protectedOperation<User>((user) => {
+        const next = username.trim();
+        if (!/^[A-Za-z0-9._-]{3,24}$/.test(next)) {
+          return fail(400, 'el nombre de usuario solo admite de 3 a 24 letras, dígitos, punto, guion y guion bajo');
+        }
+        const taken = database.users.some(
+          (other) => other.id !== user.id && other.username.toLowerCase() === next.toLowerCase(),
+        );
+        if (taken) return fail(400, MESSAGES.usernameTaken);
+        user.username = next;
+        persist();
+        return reply(200, user);
+      }),
+
     updateProfile: (payload: UpdateProfilePayload) =>
       protectedOperation<User>((user) => {
         // Spec 003, RF-7 y RF-8: si algún campo no vale, 400 y no se guarda nada.

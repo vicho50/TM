@@ -43,6 +43,8 @@ export interface UserFields {
   /** Fallos de la recuperación sin correo, aparte para que no bloquee el inicio de sesión. */
   recoveryFailures?: number;
   recoveryLockedUntil?: Date | null;
+  /** Spec 027 (RF-10): último cambio de nombre de usuario; limita a uno cada 30 días. */
+  usernameChangedAt?: Date | null;
 }
 
 export type UserDocument = HydratedDocument<UserFields>;
@@ -97,6 +99,7 @@ const UserSchema = new Schema<UserFields>(
     mfaLockedUntil: { type: Date, default: null },
     recoveryFailures: { type: Number, default: 0 },
     recoveryLockedUntil: { type: Date, default: null },
+    usernameChangedAt: { type: Date, default: null },
   },
   {
     timestamps: { createdAt: true, updatedAt: false },

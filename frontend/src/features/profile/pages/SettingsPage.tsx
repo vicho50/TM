@@ -351,7 +351,7 @@ export default function SettingsPage() {
         ) : null}
       </section>
 
-      <SecuritySection email={user.email} />
+      <SecuritySection email={user.email} username={user.username} />
 
       <UnlinkAccountDialog
         open={unlinkOpen}
