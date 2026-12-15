@@ -4,7 +4,10 @@ Registro dinámico. Se actualiza al cerrar cada fase SDD.
 
 ## Última actualización
 
-2026-11-22 (spec 020 implementada: T1–T12 hechas, pendiente de la revisión del usuario y del `reviewer`; ver «Próximo paso»)
+2026-12-14 (specs 021–027 implementadas en ramas sin unir a `main`; spec 028 aprobada, plan sin aprobar; app
+desplegada en Render; ver «Estado al 2026-12-14»)
+
+Anterior: 2026-11-22 (spec 020 implementada: T1–T12 hechas, pendiente de la revisión del usuario y del `reviewer`; ver «Próximo paso»)
 
 Anterior: 2026-11-22 (spec 018: plan y tareas aprobados; T1–T9 hechas y T10 hecha salvo la ejecución en macOS o Windows,
 que hace el usuario; `e2etests/` con 7 escenarios en verde en Linux; ver «Próximo paso»)
@@ -17,6 +20,51 @@ Playwright; specs 016, 017 y 018 aprobadas).
 
 Anterior: 2026-11-20 (sesión nocturna: 010 recuperada y validada, prefijo `tmu_`, README de
 despliegue; 013 validada en navegador; 007, 008 y 009 validadas por el `reviewer`).
+
+## Estado al 2026-12-14
+
+Este bloque es lo más reciente. Las secciones que siguen describen el estado hasta el 2026-11-22.
+
+### Specs 021–027 (implementadas el 2026-12-12)
+
+- En ramas encadenadas 021 → 022 → 027 → 026 → 024 → 023 → 025. La última,
+  `refactor/spec-025-modelo-multi-juego`, contiene todo. Subidas a `origin`, **sin PR ni merge a `main`**.
+- Al 2026-12-14 esa rama está 21 commits por delante de `main` y entra sin conflictos.
+- Última corrida registrada (`specs/025-modelo-multi-juego/validation.md`): backend 3193 de 3195 en verde, 1 omitida y
+  1 intermitente de `riotConfirm` que pasó al repetirla; frontend 249; e2e 7/7.
+- Pendiente: la revisión del usuario; envío real por SMTP (sin configurar); escanear el QR del segundo factor con un
+  teléfono; probar la caché de la 023 contra la API real de Leetify.
+
+### Decisiones confirmadas por el usuario (2026-12-14)
+
+- Se confirman las decisiones «por confirmar» de las specs 021–027 (las marcas siguen escritas en las specs), entre
+  ellas: 023 es caché de 15 minutos; 024 reemplaza la escala 0–100 por divisiones y LP; 027 es contraseña y nombre de
+  usuario.
+- Falta construir (022): tras recuperar la cuenta, el aviso al correo anterior debe traer un enlace para deshacer el
+  cambio. Hoy el dueño queda fuera, porque el formulario pide el correo actual.
+- Incluir `chore/cumplimiento-riot` (avisos legales) antes del PR; choca solo en `README.md`.
+
+### Spec 028 — Fotos de perfil y banner
+
+- Aprobada por el usuario (2026-12-14); su archivo todavía dice «borrador». Rama local
+  `feature/spec-028-fotos-de-perfil-y-banner`, sin commit (`/specs/` está en `.gitignore`: usar `git add -f`).
+- Enfoque: moderación de OpenAI antes de publicar, reportes entre usuarios (ocultar con 3) y un administrador
+  (vicho50) que quita imágenes o suspende subidas.
+- Plan y tareas propuestos, **sin aprobar** y sin escribir en `plan.md` ni `tasks.md`. Propuesta: `sharp` para
+  regenerar la imagen, almacenamiento en MongoDB, variables `OPENAI_API_KEY` y `ADMIN_USER_IDS`. Primera tarea:
+  comprobar `sharp` en Node 20 y la salida a OpenAI.
+
+### Despliegue temporal (2026-12-14)
+
+- https://tm-49ka.onrender.com: Render (plan gratis), rama `main`, base en MongoDB Atlas (cluster gratis). Verificado
+  ese día: interfaz, API y consulta a la base responden. Es temporal, hasta tener un servidor permanente.
+- Lo que llega a `main` se publica solo.
+- Compilación: `npm ci --prefix frontend --include=dev && npm ci --prefix backend --include=dev && npm --prefix backend
+  run build:ui && npm --prefix backend run build`. Arranque: `npm --prefix backend start`.
+- Variables en Render (los valores no se versionan): `NODE_ENV`, `NODE_VERSION`, `MONGODB_URI`, `MONGODB_DBNAME`,
+  `JWT_SECRET`. Sin claves de Steam ni Riot.
+- Limitaciones: se duerme tras 15 minutos sin visitas y no envía correo por SMTP (puertos 25, 465 y 587), así que no
+  sirve para probar el correo de las specs 021 y 022.
 
 ## Fase actual
 
@@ -756,6 +804,15 @@ commiteadas) → 006 (cambio de requisitos y T1–T10), todo hecho y validado �
 - Los `.DS_Store` (raíz y `frontend/`) no deberían subirse.
 
 ## Próximo paso
+
+**Al 2026-12-14:**
+
+1. Aprobar el plan de la spec 028.
+2. Construir el enlace para deshacer la recuperación de cuenta (022).
+3. Unir `chore/cumplimiento-riot` y abrir el PR desde `refactor/spec-025-modelo-multi-juego`. Al unirlo a `main` se
+   publica en Render, con las funciones de correo apagadas mientras no haya envío configurado.
+
+Lo que sigue es el próximo paso anotado el 2026-11-22.
 
 **Spec 020 «Partidas de todos los modos» (2026-11-22): IMPLEMENTADA, pendiente de la revisión del usuario y del `reviewer`.** T1–T12 hechas. Backend en el commit `f964af7` (subido); el frontend (T8–T11), `AGENTS.md`, `MEMORY.md` y la evidencia de `specs/020-partidas-de-todos-los-modos/` quedan sin commitear. Para repetir la validación visual: servidor real con una base desechable (`MONGODB_DBNAME=<otra>`), `npm run dev` del frontend y `evidence/modes.mjs` (`playwright-core` fuera del proyecto; intercepta el resumen de LoL, porque el mock nunca produce datos de Riot). Pendiente del usuario: revisar `validation.md`, probar con una clave real de Riot (el formato real de `queueId`) y NVDA. Las capturas `.jpg` de `evidence/modes/` pesan 0,3 MB y sí se versionan.
 
